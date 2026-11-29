@@ -4,34 +4,24 @@
 \section{Classificazione di Serie Temporali Basata su Shapelets}
 \label{sec:dm-shapelets-intro}
 
-La \textbf{classificazione di serie temporali} (\textit{Time Series Classification}, TSC) estende il paradigma dell'apprendimento supervisionato al dominio dei dati sequenziali ordinati nel tempo~\cite{ye2009,tan2018}.
-
-\begin{definition}[Problema di Classificazione di Serie Temporali]
-Sia dato un insieme $X = \{X_1, X_2, \dots, X_n\}$ composto da $n$ serie temporali, dove ciascuna serie $X_i = \langle X_{i,t_1}, X_{i,t_2}, \dots, X_{i,t_m} \rangle \in \R^m$ \`e una sequenza ordinata di $m$ valori numerici associata a un'etichetta di classe $C_j \in \mathcal{Y}$. Assumendo che tutte le serie del dataset abbiano la medesima lunghezza $m$, l'obiettivo consiste nell'individuare una funzione di classificazione $f : \R^m \rightarrow \mathcal{Y}$ capace di predire la classe di nuove serie temporali.
-\end{definition}
-
-Il quesito concettuale cardine che motiva l'introduzione degli \textit{shapelets} riguarda la natura della discriminazione: \textbf{l'appartenenza a una classe dipende necessariamente dal comportamento globale dell'intera serie temporale, oppure \`e sufficiente individuare un breve segmento locale fortemente discriminante?}
+Nella classificazione di serie temporali abbiamo un insieme di $n$ serie temporali $X_1, \dots, X_n$ di lunghezza $m$, ciascuna associata a una classe di appartenenza, e vogliamo imparare un modello capace di prevedere la classe di nuove serie~\cite{ye2009, tan2018}. Di fronte a questo problema nasce subito una domanda naturale: \textbf{per classificare una serie temporale bisogna analizzare l'andamento globale dell'intera serie, oppure pu\`o bastare un breve segmento locale fortemente discriminante?}
 
 \FloatBarrier
-\subsection{Motivazione Applicativa e Definizione di Shapelet}
+\subsection{Motivazione e Definizione di Shapelet}
 \label{subsec:dm-shapelets-motivation}
 
-Un caso di studio emblematico \`e il riconoscimento di due specie botaniche morfologicamente molto simili a partire dai contorni fogliari: \textit{Urtica dioica} (ortica comune) e \textit{Verbena urticifolia} (falsa ortica)~\cite{ye2009}. I campioni reali mostrano un'elevata variabilit\`a intra-classe (differenze di dimensione, orientamento, lunghezza del picciolo o danneggiamenti dovuti a fori di insetti) affiancata da una notevole somiglianza globale inter-classe. Convertendo il contorno perimetrale bidimensionale di ciascuna foglia in una serie temporale monodimensionale, si osserva che l'informazione discriminante non risiede nell'intero profilo, bens\`i in un breve segmento localizzato in corrispondenza dell'attaccatura tra il picciolo e la base della lamina fogliare: in \textit{Verbena urticifolia} il profilo presenta una spalla convessa arrotondata prima della discesa verso il picciolo, mentre in \textit{Urtica dioica} manifesta una concavit\`a netta e spigolosa.
+Un esempio classico aiuta a rispondere a questa domanda: il riconoscimento di due specie di foglie dall'aspetto molto simile, \textit{Urtica dioica} (ortica comune) e \textit{Verbena urticifolia}~\cite{ye2009}. Se trasformiamo il contorno di ciascuna foglia in una serie temporale monodimensionale, notiamo che i singoli campioni variano molto per dimensione, inclinazione o piccoli danni dovuti agli insetti, mentre nel complesso le due specie si somigliano molto. Tuttavia, osservando da vicino la zona in cui il gambo si attacca alla foglia, emerge una differenza netta: in \textit{Verbena urticifolia} il profilo disegna una spalla arrotondata, mentre in \textit{Urtica dioica} forma una rientranza netta e spigolosa.
 
-\begin{definition}[Time Series Shapelet]
-Gli \textbf{shapelets} sono sottosequenze contigue di serie temporali che risultano \textbf{massimamente rappresentative di una classe} (\textit{maximally representative of a class})~\cite{ye2009}.
-\end{definition}
-
-L'impiego degli \textit{shapelets} offre due vantaggi strutturali rispetto ai classificatori basati su feature globali:
+Questo ci porta al concetto di \textbf{shapelet}: uno \textbf{shapelet} \`e una sottosequenza contigua di una serie temporale che risulta \textbf{massimamente rappresentativa di una classe}~\cite{ye2009}. Rispetto ai metodi che confrontano le serie nella loro interezza, gli shapelets offrono due vantaggi decisivi:
 \begin{enumerate}
-    \item \textbf{Interpretabilit\`a:} forniscono risultati direttamente interpretabili dagli esperti di dominio, mostrando visivamente quale pattern locale caratterizzi ciascuna classe.
-    \item \textbf{Accuratezza e robustezza superiore:} operando come \textbf{feature locali}, risultano immuni a rumore, occlusioni o distorsioni presenti nel resto della serie temporale, laddove i classificatori globali subiscono un degrado significativo.
+    \item \textbf{Interpretabilit\`a}: mostrano visivamente agli esperti del dominio quale piccolo dettaglio locale distingue una classe dall'altra.
+    \item \textbf{Maggiore accuratezza e robustezza}: concentrandosi su un tratto locale, non risentono di rumore, occlusioni o distorsioni presenti nel resto della serie.
 \end{enumerate}
 
-La pipeline operativa della classificazione basata su \textit{shapelets} si articola in due fasi (\autoref{fig:dm-shapelet-pipeline}):
+Dal punto di vista pratico, la classificazione tramite shapelets avviene in due fasi (\autoref{fig:dm-shapelet-pipeline}):
 \begin{enumerate}
-    \item \textbf{Trasformazione nello spazio delle distanze:} ciascuna serie temporale viene rappresentata mediante un vettore di distanze calcolate rispetto agli \textit{shapelets} estratti nel dizionario.
-    \item \textbf{Classificazione supervisionata:} i vettori di distanze fungono da feature di ingresso per un classificatore tradizionale (tipicamente un albero di decisione). Nel caso delle specie fogliari, un singolo nodo decisionale verifica se la serie di query $Q$ possiede una sottosequenza a distanza $\le 5.1$ dallo shapelet estratto: in caso affermativo assegna la classe \textit{Verbena urticifolia}, altrimenti \textit{Urtica dioica}.
+    \item ogni serie temporale viene trasformata in un \textbf{vettore di distanze} rispetto agli shapelets scelti nel dizionario;
+    \item questo vettore viene passato a un classificatore classico, tipicamente un albero di decisione. Nell'esempio delle foglie, basta un solo nodo di decisione: se la serie $Q$ contiene una sottosequenza con distanza $\le 5.1$ dallo shapelet estratto, viene classificata come \textit{Verbena urticifolia}, altrimenti come \textit{Urtica dioica}.
 \end{enumerate}
 
 \begin{figure}[H]
@@ -55,7 +45,7 @@ La pipeline operativa della classificazione basata su \textit{shapelets} si arti
     \draw[arrow] (node.east) -- node[below, font=\scriptsize, sloped, pos=0.5] {No ($> 5.1$)} (l1.west);
 \end{tikzpicture}%
 }
-\caption{Pipeline della classificazione basata su shapelets: trasformazione delle serie temporali in vettori di distanza rispetto al dizionario e classificazione tramite albero di decisione.}
+\caption{Pipeline della classificazione tramite shapelets: calcolo delle distanze rispetto al dizionario e decisione tramite albero.}
 \label{fig:dm-shapelet-pipeline}
 \end{figure}
 
@@ -63,59 +53,16 @@ La pipeline operativa della classificazione basata su \textit{shapelets} si arti
 \subsection{Ricerca Brute-Force degli Shapelets e Valutazione dei Candidati}
 \label{subsec:dm-shapelets-bf}
 
-Per individuare automaticamente lo \textit{shapelet} ottimale in un dataset $\mathcal{D}$, date le lunghezze ammesse $\text{MAXLEN}$ e $\text{MINLEN}$, l'algoritmo esaustivo \textsc{FindingShapeletBF} (Algoritmo~\ref{alg:dm-finding-shapelet-bf}) genera tutte le sottosequenze contigue tramite \textsc{GenerateCandidates} (Algoritmo~\ref{alg:dm-gen-candidates}) e valuta il guadagno informativo di ciascun candidato mediante \textsc{CheckCandidate} (Algoritmo~\ref{alg:dm-check-candidate}).
-
-\begin{algorithm}[H]
-\caption{\textsc{FindingShapeletBF}: Ricerca esaustiva dello shapelet ottimale}
-\label{alg:dm-finding-shapelet-bf}
-\KwInput{Dataset $\mathcal{D}$; lunghezze $\text{MAXLEN}$, $\text{MINLEN}$.}
-\KwOutput{Migliore sottosequenza $\text{bsf\_shapelet}$.}
-$\text{candidates} \leftarrow \textsc{GenerateCandidates}(\mathcal{D}, \text{MAXLEN}, \text{MINLEN})$\;
-$\text{bsf\_gain} \leftarrow 0$\;
-\ForEach{$S \in \text{candidates}$}{
-    $\text{gain} \leftarrow \textsc{CheckCandidate}(\mathcal{D}, S)$\;
-    \If{$\text{gain} > \text{bsf\_gain}$}{
-        $\text{bsf\_gain} \leftarrow \text{gain}$\;
-        $\text{bsf\_shapelet} \leftarrow S$\;
-    }
-}
-\Return $\text{bsf\_shapelet}$\;
-\end{algorithm}
-
-\begin{algorithm}[H]
-\caption{\textsc{GenerateCandidates}: Estrazione delle sottosequenze candidate}
-\label{alg:dm-gen-candidates}
-\KwInput{Dataset $\mathcal{D}$; lunghezze $\text{MAXLEN}$, $\text{MINLEN}$.}
-\KwOutput{Insieme $\text{pool}$ di tutte le sottosequenze candidate.}
-$\text{pool} \leftarrow \emptyset$\;
-$l \leftarrow \text{MAXLEN}$\;
-\While{$l \ge \text{MINLEN}$}{
-    \ForEach{$T \in \mathcal{D}$}{
-        $\text{pool} \leftarrow \text{pool} \cup S_T^l$ \tcp*{Sottosequenze contigue di lunghezza $l$ in $T$}
-    }
-    $l \leftarrow l - 1$\;
-}
-\Return $\text{pool}$\;
-\end{algorithm}
-
-\begin{algorithm}[H]
-\caption{\textsc{CheckCandidate}: Valutazione di un candidato tramite istogramma delle distanze}
-\label{alg:dm-check-candidate}
-\KwInput{Dataset $\mathcal{D}$; candidato $S$.}
-\KwOutput{Massimo Information Gain ottenibile da $S$.}
-$\text{objects\_histogram} \leftarrow \emptyset$\;
-\ForEach{$T \in \mathcal{D}$}{
-    $\text{dist} \leftarrow \textsc{SubsequenceDist}(T, S)$\;
-    Inserire $T$ in $\text{objects\_histogram}$ con chiave $\text{dist}$\;
-}
-\Return $\textsc{CalculateInformationGain}(\text{objects\_histogram})$\;
-\end{algorithm}
-
-Poich\'e una serie temporale $T$ di lunghezza $m$ \`e generalmente molto pi\`u lunga di un candidato $S$ di lunghezza $\abs{S} < m$, la distanza da sottosequenza $\textsc{SubsequenceDist}(T, S)$ \`e definita come la \textbf{distanza minima} tra $S$ e tutte le possibili sottosequenze contigue $S' \in S_T^{\abs{S}}$ estratte da $T$ (\autoref{fig:dm-shapelet-matching}, a sinistra):
-\begin{equation}
-    \textsc{SubsequenceDist}(T, S) = \min_{S' \in S_T^{\abs{S}}} \text{Dist}(S, S')
-\end{equation}
-dove $\text{Dist}(S, S') \ge 0$ \`e tipicamente la distanza Euclidea normalizzata tra sequenze di uguale lunghezza. Intuitivamente, $\textsc{SubsequenceDist}(T, S)$ misura la distanza nella \textbf{posizione di miglior corrispondenza} (\textit{best matching location}) di $S$ dentro $T$.
+Come si trova lo shapelet migliore all'interno di un dataset $\mathcal{D}$? L'approccio esaustivo (\textit{brute-force}), fissate le lunghezze minima e massima ammesse ($\text{MINLEN}$ e $\text{MAXLEN}$), procede in tre passaggi:
+\begin{enumerate}
+    \item \textbf{Generazione dei candidati}: si fa scorrere una finestra di lunghezza $l$ (per ogni $l$ compreso tra $\text{MINLEN}$ e $\text{MAXLEN}$) su tutte le serie del dataset $\mathcal{D}$, raccogliendo tutte le possibili sottosequenze contigue candidate.
+    \item \textbf{Distanza da sottosequenza $\textsc{SubsequenceDist}(T, S)$}: per valutare quanto un candidato $S$ sia vicino a una serie $T$ (pi\`u lunga di $S$), si confronta $S$ con tutte le sottosequenze di uguale lunghezza presenti in $T$ e si prende la distanza minima (\autoref{fig:dm-shapelet-matching}, a sinistra):
+    \begin{equation*}
+        \textsc{SubsequenceDist}(T, S) = \min_{S' \in S_T^{\abs{S}}} \text{Dist}(S, S')
+    \end{equation*}
+    dove $\text{Dist}$ \`e in genere la distanza Euclidea normalizzata. In pratica, si cerca la \textbf{posizione di miglior allineamento} di $S$ dentro $T$.
+    \item \textbf{Valutazione con istogramma e Information Gain}: per ciascun candidato $S$, si ordinano tutte le serie $T \in \mathcal{D}$ su un asse in base alla loro distanza da $S$, si individua il punto di split ottimale che massimizza l'\textit{Information Gain} (\autoref{fig:dm-shapelet-split-pruning}, a sinistra) e alla fine si sceglie il candidato con il guadagno pi\`u alto.
+\end{enumerate}
 
 \begin{figure}[H]
 \centering
@@ -151,7 +98,7 @@ dove $\text{Dist}(S, S') \ge 0$ \`e tipicamente la distanza Euclidea normalizzat
     \end{scope}
 \end{tikzpicture}%
 }
-\caption{(a) Ricerca della posizione di miglior corrispondenza di $S$ in $T$. (b) \textit{Distance Early Abandon}: il calcolo della distanza viene interrotto non appena la somma parziale supera la soglia \textit{best-so-far} ($\text{bsf}$).}
+\caption{(a) Posizione di miglior allineamento di $S$ in $T$. (b) \textit{Distance Early Abandon}: il calcolo si ferma appena la somma parziale supera la migliore distanza trovata finora ($\text{bsf}$).}
 \label{fig:dm-shapelet-matching}
 \end{figure}
 
@@ -159,11 +106,11 @@ dove $\text{Dist}(S, S') \ge 0$ \`e tipicamente la distanza Euclidea normalizzat
 \subsection{Entropia, Information Gain e Tecniche di Accelerazione}
 \label{subsec:dm-shapelets-ig-speedup}
 
-Ordinate tutte le serie $T \in \mathcal{D}$ su un asse monodimensionale in base alla distanza $\textsc{SubsequenceDist}(T, S)$, si determina la soglia ottimale $\text{split\_dist}$ (\autoref{fig:dm-shapelet-split-pruning}, a sinistra) che partiziona $\mathcal{D}$ in $D_1 = \{T \in \mathcal{D} : \text{dist} < \text{split\_dist}\}$ e $D_2 = \mathcal{D} \setminus D_1$ massimizzando l'\textbf{Information Gain}. Per un dataset binario con classi $A$ e $B$ (proporzioni $p(A)$ e $p(B)$), l'entropia prima dello split, l'entropia residua pesata e il guadagno informativo valgono:
+Per scegliere la soglia di separazione ottimale sull'asse delle distanze, una soglia divide il dataset $\mathcal{D}$ in due gruppi $D_1$ (distanza minore della soglia) e $D_2$ (distanza maggiore o uguale). Per un problema binario con classi $A$ e $B$, l'entropia iniziale prima dello split $I(\mathcal{D})$, l'entropia pesata dopo lo split $\hat{I}(\mathcal{D})$ e l'\textbf{Information Gain} sono dati da:
 \begin{align}
     I(\mathcal{D}) &= -p(A)\log p(A) - p(B)\log p(B) \\
     \hat{I}(\mathcal{D}) &= \frac{\abs{D_1}}{\abs{\mathcal{D}}} I(D_1) + \frac{\abs{D_2}}{\abs{\mathcal{D}}} I(D_2) \\
-    \text{Gain}(\text{sp}) &= I(\mathcal{D}) - \hat{I}(\mathcal{D}) = I(\mathcal{D}) - \left[ f(D_1) I(D_1) + f(D_2) I(D_2) \right]
+    \text{Gain} &= I(\mathcal{D}) - \hat{I}(\mathcal{D})
 \end{align}
 
 \begin{figure}[H]
@@ -205,19 +152,16 @@ Ordinate tutte le serie $T \in \mathcal{D}$ su un asse monodimensionale in base 
     \end{scope}
 \end{tikzpicture}%
 }
-\caption{(a) Ricerca dello \textit{Split Point} ottimale sull'asse delle distanze. (b) \textit{Admissible Entropy Pruning}: posizionamento ottimistico dei campioni residui agli estremi per potare candidati non promettenti.}
+\caption{(a) Ricerca dello \textit{Split Point} ottimale sull'asse delle distanze. (b) \textit{Admissible Entropy Pruning}: scenario ottimistico per scartare subito candidati non promettenti.}
 \label{fig:dm-shapelet-split-pruning}
 \end{figure}
 
-Il costo computazionale della ricerca brute-force \`e proibitivo, poich\'e il numero totale di sottosequenze candidate generate \`e:
+Il limite della ricerca brute-force \`e l'enorme numero di candidati da testare, pari a:
 \begin{equation}
     \sum_{l=\text{MINLEN}}^{\text{MAXLEN}} \sum_{T_i \in \mathcal{D}} \left(\abs{T_i} - l + 1\right)
 \end{equation}
-Con appena $200$ istanze di lunghezza $275$ ($\text{MINLEN} = 3$, $\text{MAXLEN} = 275$), si ottengono $200 \times \frac{273 \times 274}{2} = 200 \times 37\,401 = 7\,480\,200$ candidati shapelet. Per abbattere i tempi di esecuzione mantenendo l'esattezza del risultato (\textit{pruning ammissibile}), si impiegano due tecniche~\cite{ye2009}:
+Ad esempio, su un dataset di appena $200$ serie di lunghezza $275$ con $\text{MINLEN} = 3$ e $\text{MAXLEN} = 275$, si generano $200 \times \frac{273 \times 274}{2} = 7\,480\,200$ candidati! Per rendere praticabile la ricerca senza perdere l'esattezza del risultato finale si usano due tecniche di accelerazione~\cite{ye2009}:
 \begin{enumerate}
-    \item \textbf{Distance Early Abandon} (\autoref{fig:dm-shapelet-matching}, b): mantiene la distanza minima completa trovata finora (\texttt{best-so-far}, \texttt{bsf}); durante il calcolo incrementale della distanza Euclidea su un nuovo allineamento, non appena la somma parziale supera \texttt{bsf}, il calcolo viene abbandonato immediatamente.
-    \item \textbf{Admissible Entropy Pruning} (\autoref{fig:dm-shapelet-split-pruning}, b): dopo aver valutato un sottoinsieme di campioni di training, costruisce uno \textbf{scenario ottimistico} collocando tutti i campioni residui di una classe a distanza $0$ (estremo sinistro) e quelli dell'altra classe alla distanza massima (estremo destro). Se l'\textit{upper bound} dell'Information Gain cos\`i calcolato \`e strettamente inferiore a \texttt{bsf\_gain} (es.\ $0.29 < 0.42$), il candidato corrente viene scartato immediatamente senza calcolare le distanze residue.
+    \item \textbf{Distance Early Abandon} (\autoref{fig:dm-shapelet-matching}, b): si tiene traccia della distanza minima trovata finora (\textit{best-so-far}, \texttt{bsf}). Quando si calcola la distanza Euclidea punto per punto su un nuovo allineamento, appena la somma parziale supera \texttt{bsf} si interrompe subito il calcolo perch\'e quell'allineamento non potr\`a mai migliorare il minimo attuale.
+    \item \textbf{Admissible Entropy Pruning} (\autoref{fig:dm-shapelet-split-pruning}, b): dopo aver calcolato la distanza solo su una parte delle serie, si immagina lo \textbf{scenario ottimistico} migliore possibile per i campioni rimanenti, mettendo tutte le serie residue di una classe a distanza $0$ (all'estremo sinistro) e tutte quelle dell'altra classe alla distanza massima (all'estremo destro). Se l'Information Gain massimo ottenibile in questo scenario ideale (\textit{upper bound}) \`e comunque inferiore al miglior guadagno trovato finora \texttt{bsf\_gain} (ad esempio $0.29 < 0.42$), il candidato viene scartato subito senza calcolare le distanze mancanti.
 \end{enumerate}
-
-% ====================================================================
-\FloatBarrier

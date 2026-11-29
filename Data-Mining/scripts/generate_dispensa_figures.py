@@ -8,12 +8,11 @@ Figures produced:
 2. `iris_scatterplot_real.pdf`: Real 2D scatter plot (Petal Length vs Petal Width) of all 150 instances with annotations.
 3. `iris_splom_real.pdf`: Real 4x4 Scatter Plot Matrix (SPLOM) with true KDE diagonals.
 4. `iris_parallel_coordinates.pdf`: Real Parallel Coordinates of all 150 instances normalized [0, 1].
-5. `iris_radar_plot.pdf`: Real Radar plot comparing normalized mean profiles across the 3 species.
-6. `iris_correlation_heatmaps.pdf`: Real Pearson and Spearman correlation heatmaps.
-7. `precipitation_aggregation.pdf`: Aggregation effect on variability.
-8. `pca_scree_plot.pdf`: PCA Scree plot showing individual and cumulative explained variance.
-9. `pca_2d_projection.pdf`: Real 2D projection on first 2 Principal Components.
-10. `sampling_tradeoff.pdf`: Sample size trade-off in data reduction.
+5. `iris_correlation_heatmaps.pdf`: Real Pearson and Spearman correlation heatmaps.
+6. `precipitation_aggregation.pdf`: Aggregation effect on variability.
+7. `pca_scree_plot.pdf`: PCA Scree plot showing individual and cumulative explained variance.
+8. `pca_2d_projection.pdf`: Real 2D projection on first 2 Principal Components.
+9. `sampling_tradeoff.pdf`: Sample size trade-off in data reduction.
 """
 
 from __future__ import annotations
@@ -301,47 +300,6 @@ def generate_parallel_coordinates(df: pd.DataFrame, lang: str, out_dir: Path) ->
     print(f"  [+] Saved [{lang}]: {out_path.name}")
 
 
-def generate_radar_plot(df: pd.DataFrame, lang: str, out_dir: Path) -> None:
-    """Figure 5: Real Radar Plot comparing mean normalized profiles."""
-    t = STRINGS[lang]
-    features = ["sepal_length", "sepal_width", "petal_length", "petal_width"]
-    feature_names = [f"{t['sepal_l_short']}\nLength", f"{t['sepal_w_short']}\nWidth", f"{t['petal_l_short']}\nLength", f"{t['petal_w_short']}\nWidth"]
-
-    scaler = MinMaxScaler()
-    df_norm = df.copy()
-    df_norm[features] = scaler.fit_transform(df[features])
-
-    mean_profiles = df_norm.groupby("species")[features].mean()
-
-    num_vars = len(features)
-    angles = np.linspace(0, 2 * np.pi, num_vars, endpoint=False).tolist()
-    angles += angles[:1]
-
-    fig, ax = plt.subplots(figsize=(5.5, 5.5), subplot_kw=dict(polar=True))
-    species_labels = {"setosa": "Iris-setosa", "versicolor": "Iris-versicolor", "virginica": "Iris-virginica"}
-
-    for sp in ["setosa", "versicolor", "virginica"]:
-        values = mean_profiles.loc[sp].tolist()
-        values += values[:1]
-        ax.plot(angles, values, color=PALETTE[sp], linewidth=2.2, label=species_labels[sp])
-        ax.fill(angles, values, color=PALETTE[sp], alpha=0.18)
-
-    ax.set_theta_offset(np.pi / 2)
-    ax.set_theta_direction(-1)
-    ax.set_xticks(angles[:-1])
-    ax.set_xticklabels(feature_names, fontweight="bold", fontsize=10)
-    ax.set_ylim(0, 1.0)
-    ax.set_yticks([0.2, 0.4, 0.6, 0.8, 1.0])
-    ax.set_yticklabels(["0.2", "0.4", "0.6", "0.8", "1.0"], fontsize=8, color="#555555")
-    ax.grid(color="#cccccc", linestyle="--")
-    ax.legend(loc="upper right", bbox_to_anchor=(1.25, 1.1), framealpha=0.92, edgecolor="#cccccc")
-
-    out_path = out_dir / "iris_radar_plot.pdf"
-    plt.savefig(out_path, format="pdf", bbox_inches="tight")
-    plt.close()
-    print(f"  [+] Saved [{lang}]: {out_path.name}")
-
-
 def generate_correlation_heatmaps(df: pd.DataFrame, lang: str, out_dir: Path) -> None:
     """Figure 6: Real Pearson and Spearman correlation heatmaps."""
     t = STRINGS[lang]
@@ -601,7 +559,6 @@ def generate_for_language(df: pd.DataFrame, lang: str) -> None:
     generate_real_scatterplot(df, lang, out_dir)
     generate_real_splom(df, lang, out_dir)
     generate_parallel_coordinates(df, lang, out_dir)
-    generate_radar_plot(df, lang, out_dir)
     generate_correlation_heatmaps(df, lang, out_dir)
     # Chapter 3 figures
     generate_precipitation_aggregation(lang, out_dir)

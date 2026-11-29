@@ -4,146 +4,109 @@
 \section{Introduzione e Motivazione}
 \label{sec:dm-trees-adv-intro}
 
-Sebbene l'induzione greedy di alberi di decisione mediante algoritmi ricorsivi (esaminata nel capitolo precedente) offra un'elevata efficienza computazionale e una naturale interpretabilità, la transizione dai modelli giocattolo ai dataset reali impone di affrontare complesse sfide metodologiche~\cite{tan2018}. Tra queste spiccano la gestione di registrazioni incomplete affette da \textbf{valori mancanti} (\textit{missing values}), i limiti intrinseci imposti da condizioni di test ortogonali agli assi, e soprattutto la tendenza fisiologica del modello a cadere nella trappola del \textbf{sovra-adattamento} (\textit{overfitting}).
-
-In questo capitolo vengono formalizzati i fondamenti teorici e computazionali per analizzare la complessità degli alberi, il trattamento rigoroso dei dati mancanti, le cause strutturali del degrado predittivo e le tecniche matematiche di \textbf{selezione del modello} e \textbf{potatura} (\textit{pruning}) atte a garantire un'efficace capacità di generalizzazione statistica.
+Nel capitolo precedente abbiamo visto come costruire un albero di decisione procedendo dall'alto verso il basso. Quando si passa per\`o dai piccoli esempi scolastici ai dataset reali, emergono subito tre problemi pratici che ogni algoritmo deve saper affrontare~\cite{tan2018}: la presenza di \textbf{valori mancanti} nei dati, alcuni \textbf{limiti geometrici e strutturali} legati ai tagli su un singolo attributo per volta, e il rischio concreto di \textbf{overfitting}, cio\`e di costruire alberi troppo complessi che imparano il rumore invece delle regole generali. In questo capitolo vedremo come fermare la crescita dell'albero, come trattare i dati incompleti, quali sono i punti deboli strutturali del modello e come evitarne il sovra-adattamento attraverso la selezione del modello e la potatura (\textit{pruning}).
 
 % ====================================================================
 \FloatBarrier
 \section{Criteri di Arresto, Vantaggi e Complessit\`a Computazionale}
 \label{sec:dm-tree-complexity-algorithms}
 
-L'espansione top-down di un albero di decisione non può proseguire indefinitamente fino alla completa enumerazione dello spazio dei record, pena la generazione di modelli degeneri e sovra-dimensionati.
+La crescita ricorsiva di un albero non pu\`o proseguire all'infinito: occorrono regole chiare per capire quando trasformare un nodo in foglia e quanto costa costruire e usare il modello risultante.
 
 \FloatBarrier
-\subsection{Criteri di Arresto dell'Induzione}
+\subsection{Criteri di Arresto}
 \label{subsec:dm-stopping-criteria}
 
-Nel paradigma standard dell'algoritmo di Hunt, la ricorsione su un generico nodo $t$ cessa al verificarsi di una delle seguenti condizioni canoniche~\cite{tan2018, quinlan1993}:
+Durante la costruzione di un albero, la suddivisione di un nodo $t$ si ferma in tre casi~\cite{tan2018, quinlan1993}:
 \begin{enumerate}
-    \item \textbf{Omogeneità di Classe (Purezza Assoluta):} tutti i record di addestramento $\mathcal{D}_t$ appartengono alla medesima classe $y \in \mathcal{Y}$ (ovvero l'entropia e l'indice di Gini sono identicamente nulli). Il nodo diviene una foglia etichettata con tale classe.
-    \item \textbf{Omogeneità di Attributi (Identità Descrittiva):} tutti i record in $\mathcal{D}_t$ presentano vettori di caratteristiche identici ($\mathbf{x}_i = \mathbf{x}_j$ per ogni $i, j$), ma appartengono a classi tra loro discordanti (dati contraddittori o rumore di etichettatura). Essendo impossibile applicare alcun ulteriore test per discriminare i campioni, il nodo viene forzatamente convertito in una foglia etichettata con la \textbf{classe maggioritaria} presente in $\mathcal{D}_t$.
-    \item \textbf{Criteri di Arresto Anticipato (\textit{Early Termination}):} l'espansione viene interrotta prima del raggiungimento della purezza sulla base di soglie statistiche o dimensionali (ad esempio se la numerosità del nodo $|\mathcal{D}_t|$ scende sotto una soglia minima $N_{\min}$, o se il guadagno $\Delta$ risulta statisticamente non significativo).
+    \item \textbf{Stessa classe}: tutti i record nel nodo appartengono alla medesima classe (impurit\`a nulla). Il nodo diventa automaticamente una foglia con quella etichetta.
+    \item \textbf{Stessi attributi}: tutti i record nel nodo hanno esattamente gli stessi valori per tutti gli attributi di input, pur avendo classi diverse (dati contraddittori). Non potendo effettuare altri split, il nodo diventa una foglia etichettata con la \textbf{classe maggioritaria}.
+    \item \textbf{Arresto anticipato (\textit{Early Termination})}: si interrompe la crescita prima che i nodi siano puri, ad esempio quando il numero di record scende sotto una soglia minima o il miglioramento di purezza \`e troppo piccolo.
 \end{enumerate}
 
 \FloatBarrier
-\subsection{Vantaggi Operativi e Gestione di Feature Ridondanti}
+\subsection{Vantaggi degli Alberi di Decisione}
 \label{subsec:dm-tree-advantages-features}
 
-Gli alberi di decisione godono di un ampio utilizzo nelle applicazioni industriali e scientifiche grazie a sette proprietà strutturali distintive:
+Gli alberi di decisione sono molto apprezzati in ambito pratico per sette motivi principali:
 \begin{itemize}
-    \item \textbf{Interpretabilit\`a Simbolica:} la struttura ad albero può essere tradotta in un insieme compatto di regole logiche proposizionali (\textit{IF-THEN}) pienamente verificabili nel dominio applicativo;
-    \item \textbf{Accuratezza Competitiva:} esibiscono prestazioni predittive comparabili a modelli complessi su dataset strutturati e tabellari di moderata dimensionalità;
-    \item \textbf{Robustezza al Rumore:} l'integrazione di strategie di regolarizzazione impedisce al modello di farsi guidare da fluttuazioni spurie;
-    \item \textbf{Immunit\`a Naturale da Attributi Ridondanti:} un attributo si dice ridondante se è fortemente correlato con un'altra caratteristica già presente. Poiché due attributi fortemente correlati forniscono guadagni di impurità pressoché identici, l'euristica greedy ne seleziona uno per lo split primario, ignorando l'altro nei nodi successivi dello stesso percorso;
-    \item \textbf{Tolleranza verso Attributi Irrilevanti:} attributi privi di associazione statistica con la classe target generano guadagni vicini a zero e vengono scartati durante la selezione dello split (salvo rari casi di artefatti stocastici ad elevata dimensionalità, mitigabili con preventiva \textit{feature selection});
-    \item \textbf{Rapidit\`a nell'Inferenza:} la classificazione di nuovi dati richiede un numero di confronti proporzionale esclusivamente alla profondità dell'albero;
-    \item \textbf{Trattamento Flessibile dei Dati Mancanti:} consentono di gestire valori mancanti sia in addestramento che in fase di scoring senza richiedere imputazioni preventive arbitrarie.
+    \item \textbf{Interpretabilit\`a}: la struttura ad albero si traduce facilmente in regole \textit{IF-THEN} leggibili da chiunque.
+    \item \textbf{Buona accuratezza}: offrono prestazioni competitive su molti dataset tabellari.
+    \item \textbf{Robustezza al rumore}: con opportune tecniche di potatura, resistono bene ai disturbi nei dati.
+    \item \textbf{Gestione di attributi ridondanti}: se due attributi sono fortemente correlati tra loro, forniscono quasi lo stesso guadagno; l'algoritmo ne sceglie uno per lo split e ignora l'altro lungo lo stesso ramo.
+    \item \textbf{Tolleranza verso attributi irrilevanti}: gli attributi non legati alla classe producono guadagni vicini a zero e vengono scartati naturalmente.
+    \item \textbf{Velocit\`a in fase di test}: classificare un nuovo record richiede pochissimi confronti.
+    \item \textbf{Flessibilit\`a sui dati mancanti}: possono gestire valori assenti sia in addestramento sia in fase di previsione.
 \end{itemize}
 
 \FloatBarrier
-\subsection{Analisi Asintotica della Complessit\`a Computazionale}
+\subsection{Complessit\`a Computazionale}
 \label{subsec:dm-complexity-analysis}
 
-Consideriamo un dataset composto da $N$ istanze di addestramento descritte da $M$ attributi:
+Consideriamo un dataset di $N$ record descritti da $M$ attributi:
 \begin{itemize}
-    \item \textbf{Complessit\`a di Addestramento (\textit{Tree Induction}):}
-    A ciascun livello dell'albero, tutti gli $M$ attributi devono essere valutati per identificare la condizione di split ottimale. Come dimostrato per gli attributi continui, la ricerca richiede preventivamente l'ordinamento delle istanze con costo $\mathcal{O}(N \log N)$ e una scansione lineare $\mathcal{O}(N)$. Se l'albero risultante è bilanciato, la sua profondità è $\mathcal{O}(\log N)$, comportando una complessità complessiva di costruzione pari a:
-    \begin{equation}
-        \mathcal{T}_{\text{build}} = \mathcal{O}(M \cdot N \log N)
-    \end{equation}
-    Nel caso pessimistico degenerato in cui l'albero sia completamente sbilanciato (profondità lineare $\mathcal{O}(N)$), la complessità peggiora asintoticamente a $\mathcal{O}(M \cdot N^2)$.
-    \item \textbf{Complessit\`a di Classificazione (\textit{Testing}):}
-    Per classificare una nuova osservazione, l'algoritmo discende lungo un singolo cammino dalla radice a una foglia. Il costo computazionale è strettamente limitato dall'altezza massima dell'albero $w$:
-    \begin{equation}
-        \mathcal{T}_{\text{test}} = \mathcal{O}(w), \quad \text{con } \log_2 N \le w \le N
-    \end{equation}
-    Ciò garantisce un tempo di risposta nell'ordine dei microsecondi, rendendo gli alberi particolarmente adatti a sistemi predittivi in tempo reale.
+    \item \textbf{Costruzione dell'albero}: a ogni livello bisogna valutare tutti gli $M$ attributi (con costo $\mathcal{O}(N \log N)$ per ordinare e scandire i valori continui). Se l'albero \`e abbastanza bilanciato, la sua profondit\`a \`e proporzionale a $\log N$, quindi il costo complessivo di costruzione \`e $\mathcal{O}(M \cdot N \log N)$. Nel caso peggiore di un albero completamente sbilanciato di profondit\`a $N$, il costo sale a $\mathcal{O}(M \cdot N^2)$.
+    \item \textbf{Classificazione di un record}: per prevedere la classe di un nuovo esempio si percorre un solo cammino dalla radice a una foglia, quindi il tempo richiesto \`e $\mathcal{O}(w)$, dove $w$ \`e la profondit\`a massima dell'albero ($\log_2 N \le w \le N$).
 \end{itemize}
 
 \FloatBarrier
-\subsection{Tassonomia degli Algoritmi di Induzione}
+\subsection{Panoramica sugli Algoritmi Principali}
 \label{subsec:dm-algorithms-comparison}
 
-I principali algoritmi sviluppati nella letteratura del machine learning si distinguono per il criterio di split, la topologia dell'albero e le strategie di potatura:
+Nel corso del tempo sono stati sviluppati diversi algoritmi basati su questo schema:
 \begin{itemize}
-    \item \textbf{ID3 (Iterative Dichotomiser 3)~\cite{quinlan1986}:} pioniere sviluppato da Ross Quinlan, implementa l'algoritmo di Hunt impiegando l'Information Gain. È limitato a soli attributi categorici discreti, genera split multi-via e non supporta la gestione nativa di dati mancanti né la potatura.
-    \item \textbf{C4.5~\cite{quinlan1993}:} evoluzione storica di ID3 ad opera dello stesso autore. Introduce il Gain Ratio per mitigare il sovra-partizionamento, supporta attributi continui mediante soglie dinamiche, gestisce valori mancanti tramite pesi probabilistici e integra la potatura a posteriori (\textit{post-pruning}). Tuttavia, richiede la completa allocazione del dataset in memoria RAM, limitandone la scalabilità su archivi massivi.
-    \item \textbf{C5.0:} evoluzione commerciale proprietaria di C4.5, caratterizzata da consumi di memoria ridotti, multithreading nativo e supporto a modelli ensemble di tipo boosting.
-    \item \textbf{CART (Classification and Regression Trees)~\cite{breiman1984}:} introdotto da Breiman et al., costruisce esclusivamente \textbf{alberi strettamente binari} ($k=2$). Utilizza l'indice di Gini per compiti di classificazione e la varianza (o deviazione minima) per la regressione; adotta la potatura basata sul costo-complessità (\textit{minimal cost-complexity pruning}) e gestisce dati mancanti tramite split surrogati.
+    \item \textbf{ID3}~\cite{quinlan1986}: il primo algoritmo classico, basato sull'Information Gain; accetta solo attributi categorici, crea split multi-via e non gestisce n\'e valori mancanti n\'e potatura.
+    \item \textbf{C4.5}~\cite{quinlan1993}: evoluzione di ID3 che introduce il \textit{Gain Ratio}, gestisce attributi continui, tratta i valori mancanti in modo probabilistico ed esegue la potatura a posteriori; richiede per\`o che l'intero dataset stia in memoria RAM.
+    \item \textbf{C5.0}: versione commerciale successiva a C4.5, pi\`u veloce e parsimoniosa in memoria.
+    \item \textbf{CART}~\cite{breiman1984}: costruisce esclusivamente \textbf{alberi strettamente binari} ($k = 2$) utilizzando l'indice di Gini per scegliere gli split migliori e gestendo i valori mancanti tramite split surrogati.
 \end{itemize}
 
 % ====================================================================
 \FloatBarrier
-\section{Trattamento Rigoroso dei Valori Mancanti (\textit{Missing Values})}
+\section{Trattamento dei Valori Mancanti (\textit{Missing Values})}
 \label{sec:dm-missing-values}
 
-Nei contesti applicativi reali, i record presentano frequentemente attributi non valorizzati a causa di guasti di sensori, omissioni volontarie o mancata raccolta del dato. Negli alberi di decisione, la presenza di valori mancanti influenza l'algoritmo in \textbf{tre fasi distinte}:
+Nei dataset reali capita spesso che alcuni campi siano vuoti o non registrati (indicati con \texttt{?}). Negli alberi di decisione, i valori mancanti influiscono in \textbf{tre momenti distinti}:
 \begin{enumerate}
-    \item Nel calcolo delle misure di impurità durante la determinazione della condizione di split;
-    \item Nella ripartizione dei record di addestramento verso i nodi figli;
-    \item Nella classificazione di un record di test non etichettato che presenta attributi sconosciuti.
+    \item quando si calcola l'impurit\`a per scegliere lo split migliore;
+    \item quando si distribuiscono i record di addestramento nei nodi figli;
+    \item quando si deve classificare un nuovo record di test che presenta un attributo mancante.
 \end{enumerate}
 
 \FloatBarrier
-\subsection{Strategie per la Ripartizione delle Istanze Incomplete}
+\subsection{Tre Strategie di Gestione}
 \label{subsec:dm-missing-strategies}
 
-Consideriamo un record con attributo ignoto:
-\begin{equation*}
-    \mathbf{x} = (\text{Home Owner}=?, \; \text{Marital Status}=\text{Single}, \; \text{Income}=79\text{K})
-\end{equation*}
-che raggiunge un nodo interno con test sull'attributo $\text{Home Owner}$. Si delineano tre strategie:
+Quando un record con un attributo sconosciuto raggiunge un nodo che testa proprio quell'attributo, esistono tre possibili strategie:
 \begin{enumerate}
-    \item \textbf{Split Probabilistico (\textit{Probabilistic Split Method}):} adottato da C4.5~\cite{quinlan1993}. L'istanza viene inviata simultaneamente a \textbf{tutti i rami figli}, ma ad essa viene associato un \textbf{peso frazionario} pari alla probabilità a priori stimata sui dati noti del nodo.
-    \item \textbf{Split Surrogato (\textit{Surrogate Split Method}):} adottato da CART~\cite{breiman1984}. L'algoritmo calcola una gerarchia di attributi \textit{surrogati}, ovvero variabili descrittive alternative che massimizzano la correlazione empirica con l'attributo primario. Se il valore primario è mancante, la decisione di instradamento viene delegata al miglior attributo surrogato disponibile.
-    \item \textbf{Metodo della Categoria Separata (\textit{Separate Class Method}):} il valore nullo `$?$' viene trattato analiticamente come un valore discreto valido a sé stante, istanziando un ramo dedicato `Missing' nell'albero.
+    \item \textbf{Split Probabilistico (C4.5)}~\cite{quinlan1993}: il record viene inviato contemporaneamente a \textbf{tutti i rami figli}, ma con un peso frazionario proporzionale alla frequenza dei valori noti in quel nodo.
+    \item \textbf{Split Surrogato (CART)}~\cite{breiman1984}: durante l'addestramento si cercano altri attributi (\textit{surrogati}) che si comportano in modo molto simile all'attributo principale; se il valore principale manca, si usa il miglior attributo surrogato disponibile.
+    \item \textbf{Separate Class}: il valore mancante `$?$' viene trattato come una categoria a s\'e stante, creando un ramo dedicato per i dati assenti.
 \end{enumerate}
 
 \FloatBarrier
-\subsection{Simulazione Completa dell'Approccio Probabilistico di C4.5}
+\subsection{Simulazione dell'Approccio Probabilistico di C4.5}
 \label{subsec:dm-c45-missing-trace}
 
-Illustriamo in dettaglio il formalismo matematico dell'approccio probabilistico di C4.5 attraverso una traccia numerica passo-passo.
+Seguiamo passo dopo passo come C4.5 gestisce i tre momenti su un esempio concreto di $N = 10$ record, in cui $7$ hanno $\text{Class} = \text{No}$ e $3$ hanno $\text{Class} = \text{Yes}$. Supponiamo che il decimo record abbia $\text{Refund} = ?$ e $\text{Class} = \text{Yes}$.
 
-\subsubsection{1. Calcolo dell'Impurità con Dati Incompleti nel Training Set}
-Si consideri un dataset di $N = 10$ record in cui 7 hanno $\text{Class}=\text{No}$ e 3 hanno $\text{Class}=\text{Yes}$. Il decimo record presenta il valore mancante $\text{Refund}=?$ con $\text{Class}=\text{Yes}$.
-L'entropia del nodo genitore calcolata su tutti i 10 record è:
-\begin{equation}
-    Entropy(p) = -0.3 \log_2(0.3) - 0.7 \log_2(0.7) \approx 0.8813 \text{ bit}
-\end{equation}
-
-Per valutare lo split su $\text{Refund}$, si esaminano i 9 record con valore noto (3 `Yes' e 6 `No'):
+\subsubsection{1. Calcolo dell'impurit\`a in presenza di valori mancanti}
+L'entropia iniziale del nodo padre su tutti i $10$ record vale $Entropy(p) = -0.3\log_2(0.3) - 0.7\log_2(0.7) \approx 0.8813$ bit. Per valutare lo split su $\text{Refund}$, consideriamo i $9$ record in cui il valore \`e noto ($3$ con $\text{Yes}$ e $6$ con $\text{No}$):
 \begin{itemize}
-    \item $\text{Refund} = \text{Yes}$ (3 record: tutti $\text{Class}=\text{No}$): $Entropy(\text{Yes}) = 0$;
-    \item $\text{Refund} = \text{No}$ (6 record: 2 $\text{Class}=\text{Yes}$, 4 $\text{Class}=\text{No}$):
-    \begin{equation}
-        Entropy(\text{No}) = -\frac{2}{6}\log_2\left(\frac{2}{6}\right) - \frac{4}{6}\log_2\left(\frac{4}{6}\right) \approx 0.9183 \text{ bit}
-    \end{equation}
+    \item il ramo $\text{Refund} = \text{Yes}$ raccoglie $3$ record tutti con $\text{Class} = \text{No}$, quindi la sua entropia \`e $0$;
+    \item il ramo $\text{Refund} = \text{No}$ raccoglie $6$ record ($2$ $\text{Yes}$ e $4$ $\text{No}$), con entropia $-\frac{2}{6}\log_2\frac{2}{6} - \frac{4}{6}\log_2\frac{4}{6} \approx 0.9183$ bit.
 \end{itemize}
-L'entropia pesata dei figli viene calcolata ponderando esclusivamente sulle proporzioni dei record con attributo noto rispetto all'insieme totale dei 10 record ($3/10 = 0.3$ e $6/10 = 0.6$):
-\begin{equation}
-    Entropy(\text{Children}) = 0.3 \cdot (0) + 0.6 \cdot (0.9183) = 0.5510
-\end{equation}
-Il guadagno informativo effettivo risulta quindi:
-\begin{equation}
-    GAIN = 0.8813 - 0.5510 = 0.3303 \text{ bit}
-\end{equation}
+Nel calcolare l'entropia pesata dei figli, C4.5 pondera ciascun ramo rispetto al totale di tutti i $10$ record ($3/10 = 0.3$ e $6/10 = 0.6$): si ottiene $Entropy(\text{Children}) = 0.3 \cdot 0 + 0.6 \cdot 0.9183 = 0.5510$, da cui il guadagno informativo effettivo \`e $Gain = 0.8813 - 0.5510 = 0.3303$ bit.
 
-\subsubsection{2. Assegnazione Frazionaria dei Pesi nel Training}
-Tra i record con valore noto di $\text{Refund}$, la proporzione empirica è $\frac{3}{9}$ per `Yes' e $\frac{6}{9}$ per `No'.
-Il decimo record ($\text{Refund}=?$, $\text{Class}=\text{Yes}$) viene sdoppiato e propagato a entrambi i rami:
+\subsubsection{2. Distribuzione delle istanze in training}
+Tra i $9$ record noti, $3/9$ hanno $\text{Refund} = \text{Yes}$ e $6/9$ hanno $\text{Refund} = \text{No}$. Il decimo record ($\text{Refund} = ?$, $\text{Class} = \text{Yes}$) viene quindi diviso e inviato a entrambi i rami con questi pesi:
 \begin{itemize}
-    \item Nel ramo sinistro ($\text{Refund}=\text{Yes}$), riceve un peso frazionario $w_L = 3/9 \approx 0.333$. I conteggi del figlio sinistro divengono: $\text{Class}=\text{Yes}: 0 + 0.333 = 0.333$, $\text{Class}=\text{No}: 3.0$.
-    \item Nel ramo destro ($\text{Refund}=\text{No}$), riceve un peso frazionario $w_R = 6/9 \approx 0.667$. I conteggi del figlio destro divengono: $\text{Class}=\text{Yes}: 2 + 0.667 = 2.667$, $\text{Class}=\text{No}: 4.0$.
+    \item nel ramo $\text{Refund} = \text{Yes}$ arriva con peso $3/9 \approx 0.333$: i conteggi diventano $0.333$ per $\text{Yes}$ e $3.0$ per $\text{No}$;
+    \item nel ramo $\text{Refund} = \text{No}$ arriva con peso $6/9 \approx 0.667$: i conteggi diventano $2.667$ per $\text{Yes}$ e $4.0$ per $\text{No}$.
 \end{itemize}
 
-\subsubsection{3. Deduzione su un Record di Test Incompleto}
-Si consideri il record di test:
-\begin{equation*}
-    \mathbf{x}_{\text{test}} = (\text{Refund}=\text{No}, \; \text{Marital Status}=?, \; \text{Taxable Income}=85\text{K})
-\end{equation*}
-Avendo $\text{Refund}=\text{No}$, il record discende verso il nodo interno $\text{Marital Status}$. In tale nodo, la distribuzione pesata dei record di training per ciascuna categoria è riassunta nella Tabella~\ref{tab:dm-missing-test-distribution}.
+\subsubsection{3. Classificazione di un record di test incompleto}
+Consideriamo ora il record di test \texttt{Tid 11}, descritto da $(\text{Refund} = \text{No}, \; \text{Marital Status} = ?, \; \text{Taxable Income} = 85\text{K})$. Poich\'e $\text{Refund} = \text{No}$, il record scende al nodo interno $\text{Marital Status}$, dove i pesi dei record di training sono quelli mostrati nella \autoref{tab:dm-missing-test-distribution}.
 
 \begin{table}[H]
 \centering
@@ -162,74 +125,28 @@ $\text{Defaulted}=\text{Yes}$ & $6/9 \approx 0.67$ & 1.00 & 1.00 & \textbf{2.67}
 \end{tabular}
 \end{table}
 
-Poiché nel record di test $\text{Marital Status} = ?$, la previsione viene ripartita probabilisticamente:
+Avendo $\text{Marital Status} = ?$, la previsione si divide tra i due rami uscenti in base al loro peso totale:
 \begin{itemize}
-    \item Il ramo $\text{Married}$ (che conduce direttamente alla foglia terminale `NO') detiene una probabilità a priori pari a:
-    \begin{equation}
-        P(\text{Married} \mid \text{Node}) = \frac{3.67}{6.67} \approx 0.550
-    \end{equation}
-    \item Il ramo $\{\text{Single}, \text{Divorced}\}$ (che prosegue verso il test $\text{Taxable Income} > 80\text{K}$ approdando alla foglia `YES') detiene una probabilità cumulata di:
-    \begin{equation}
-        P(\{\text{Single}, \text{Divorced}\} \mid \text{Node}) = \frac{2.00 + 1.00}{6.67} = \frac{3.00}{6.67} \approx 0.450
-    \end{equation}
+    \item il ramo $\text{Married}$ (che porta alla foglia $\text{NO}$) ha peso $3.67 / 6.67 \approx 0.550$;
+    \item il ramo $\{\text{Single, Divorced}\}$ (che prosegue verso $\text{Taxable Income} > 80\text{K}$ arrivando alla foglia $\text{YES}$) ha peso $(2.00 + 1.00) / 6.67 \approx 0.450$.
 \end{itemize}
-La classe predetta finale sarà $\text{Defaulted} = \text{No}$, in quanto associata alla probabilità complessiva maggioritaria ($0.550 > 0.450$).
+Combinando i risultati, vince la classe con la probabilit\`a pi\`u alta: il record viene classificato come $\text{Defaulted} = \text{No}$ ($0.550 > 0.450$).
 
 % ====================================================================
 \FloatBarrier
 \section{Limiti Strutturali degli Alberi di Decisione}
 \label{sec:dm-structural-limitations}
 
-Nonostante l'efficacia algoritmica, l'architettura standard degli alberi di decisione manifesta severe limitazioni espressive generate dall'impiego congiunto di euristiche greedy e condizioni di test uni-variate.
+Pur essendo molto efficaci, gli alberi di decisione classici soffrono di quattro limiti strutturali legati al fatto che scelgono uno split alla volta esaminando un solo attributo per nodo.
 
-\FloatBarrier
-\subsection{Interazioni tra Attributi e il Problema XOR}
-\label{subsec:dm-xor-interaction}
-
-Due o più attributi si dicono \textbf{interagenti} (\textit{interacting attributes}) qualora manifestino un'elevata capacità discriminante solo se considerati congiuntamente, mentre risultano individualmente scorrelati o non informativi rispetto alla classe target.
-
-\begin{example}[Il Caso XOR Bidimensionale]
-Si consideri un dataset sintetico nel piano $[0, 20]^2$ contenente 1000 punti della classe `$+$' e 1000 punti della classe `$o$'. I punti positivi sono concentrati nei quadranti superiore sinistro ($X \le 10, Y > 10$) e inferiore destro ($X > 10, Y \le 10$), mentre i punti negativi risiedono nei quadranti opposti:
-\begin{equation}
-    \text{Classe} = \begin{cases} 
-        +, & \text{se } (X \le 10 \wedge Y > 10) \vee (X > 10 \wedge Y \le 10) \\
-        o, & \text{altrimenti}
-    \end{cases}
-\end{equation}
-Se si valuta ciascun attributo singolarmente alla radice:
-\begin{itemize}
-    \item Proiettando i dati lungo il solo asse $X$, sia per $X \le 10$ sia per $X > 10$ si osserva un bilanciamento esatto: $500$ punti per la classe `$+$' e $500$ punti per la classe `$o$'. L'entropia post-split risulta $Entropy(X) = 0.999 \approx 1.0$, con un guadagno informativo nullo.
-    \item Analogamente, lungo l'asse $Y$, la distribuzione è perfettamente simmetrica: $Entropy(Y) \approx 1.0$, guadagno nullo.
-\end{itemize}
-\textbf{Vulnerabilit\`a al Rumore:} se si introduce nel dataset una terza variabile casuale fittizia $Z \sim \mathcal{U}(0, 20)$ puramente rumorosa, a causa di oscillazioni stocastiche campionarie potrà risultare $Entropy(Z) = 0.98 < 0.999$. L'algoritmo greedy sceglierà paradossalmente la variabile di puro rumore $Z$ per effettuare il primo split, allontanandosi dalla corretta interpretazione fisica del fenomeno.
-\end{example}
-
-\FloatBarrier
-\subsection{Geometria delle Frontiere di Decisione ed Alberi Obliqui}
-\label{subsec:dm-decision-boundaries-oblique}
-
-Nei modelli standard (CART, C4.5), ogni nodo interno valuta un singolo attributo scalare rispetto a una costante ($x_j < v$). Di conseguenza:
-\begin{equation}
-    \text{Frontiera di Decisione} \perp \text{Asse } x_j
-\end{equation}
-Tutte le superfici di separazione nello spazio delle feature sono rigorosamente \textbf{parallele agli assi coordinati}, partizionando $\mathcal{X}$ in una composizione di iper-rettangoli ortogonali.
-
-Qualora le classi reali siano separate da una frontiera lineare inclinata o continua (ad esempio $x_1 + x_2 = \theta$), l'albero standard è costretto ad approssimare la diagonale mediante una complessa struttura a gradini (\textit{staircase approximation}). Tale fenomeno genera un'esplosione incontrollata del numero di nodi e una grave frammentazione dei campioni.
-
-Gli \textbf{Alberi di Decisione Obliqui} (\textit{Oblique Decision Trees}) superano questa debolezza consentendo condizioni di test lineari multivariate della forma:
-\begin{equation}
-    \sum_{j=1}^d a_j x_j + b < 0
-\end{equation}
-Sebbene permettano di isolare superfici inclinate arbitrarie con singoli tagli, la ricerca congiunta dei coefficienti ottimali $\mathbf{a} \in \mathbb{R}^d$ comporta un incremento esponenziale della complessità computazionale.
-
-\FloatBarrier
-\subsection{Frammentazione dei Dati e Replicazione dell'Albero}
-\label{subsec:dm-fragmentation-replication}
-
-Due ulteriori patologie strutturali dell'induzione top-down sono:
 \begin{enumerate}
-    \item \textbf{Frammentazione dei Dati (\textit{Data Fragmentation}):} scendendo lungo i rami dell'albero, ogni partizionamento riduce drasticamente il numero di campioni disponibili nei nodi discendenti. Nei nodi profondi, le decisioni di split e l'assegnazione delle classi vengono determinate su campioni piccolissimi ($n \le 5$), privi di significatività statistica e vulnerabili all'errore campionario.
-    \item \textbf{Replicazione dell'Albero (\textit{Tree Replication}):} quando una funzione logica o un pattern sottostante dipende da una combinazione di attributi che si ripete in rami disgiunti, l'algoritmo è costretto a duplicare integralmente lo stesso sotto-albero in molteplici regioni dell'architettura globale, aggravando l'interpretabilità e disperdendo i dati di supporto.
+    \item \textbf{Interazioni tra attributi e problema XOR}: due attributi interagiscono quando sono utili per distinguere le classi solo se considerati insieme, mentre presi singolarmente non danno alcuna informazione. Nel classico esempio XOR sul piano $[0, 20]^2$, i punti `$+$' stanno nei quadranti superiore sinistro e inferiore destro, e i punti `$o$' negli altri due. Guardando solo l'asse $X$ o solo l'asse $Y$, ogni taglio divide equamente le due classi ($500$ contro $500$, entropia quasi pari a $1.0$ e guadagno nullo). Se aggiungiamo un terzo attributo puramente casuale e rumoroso $Z$, per puro caso $Z$ potr\`a avere un'entropia leggermente inferiore (es. $0.98$) e l'algoritmo greedy sceglier\`a proprio il rumore $Z$ come primo split.
+
+    \item \textbf{Frontiere parallele agli assi e Alberi Obliqui}: testando un solo attributo alla volta ($x_j < v$), l'albero pu\`o tracciare soltanto tagli rettilinei paralleli agli assi coordinati. Se la separazione reale tra le classi \`e una linea inclinata (ad esempio $x_1 + x_2 = \theta$), l'albero standard \`e costretto ad approssimarla con una lunga serie di piccoli gradini, generando molti nodi inutili. Gli \textbf{Alberi Obliqui} risolvono questo limite usando combinazioni lineari di pi\`u attributi ($\sum a_j x_j + b < 0$), ma il costo computazionale per trovare i coefficienti ottimali cresce in modo proibitivo.
+
+    \item \textbf{Frammentazione dei dati (\textit{Data Fragmentation})}: scendendo lungo i rami dell'albero, il numero di record che raggiunge ciascun nodo diminuisce rapidamente. Nei nodi pi\`u profondi le decisioni finiscono per basarsi su pochissimi esempi, perdendo significativit\`a statistica.
+
+    \item \textbf{Replicazione dell'albero (\textit{Tree Replication})}: se la stessa regola logica riguarda attributi che compaiono in rami diversi, l'albero \`e costretto a duplicare identici sotto-alberi in pi\`u punti della propria struttura, diventando pi\`u grande e meno leggibile.
 \end{enumerate}
 
 % ====================================================================
@@ -237,39 +154,18 @@ Due ulteriori patologie strutturali dell'induzione top-down sono:
 \section{Teoria dell'Errore, Underfitting e Overfitting}
 \label{sec:dm-error-underfitting-overfitting}
 
-La bontà predittiva di un classificatore deve essere analizzata distinguendo con precisione i contesti di valutazione dell'errore.
+Per valutare se un albero funziona davvero bene, dobbiamo distinguere tre tipi di errore:
+\begin{itemize}
+    \item \textbf{Training Error} (\textit{apparent error}): la percentuale di errori commessi dall'albero sugli stessi dati usati per costruirlo.
+    \item \textbf{Test Error}: la percentuale di errori commessi su un insieme separato di record di test non usati in addestramento.
+    \item \textbf{Generalization Error}: l'errore atteso del modello su nuovi dati futuri provenienti dallo stesso fenomeno.
+\end{itemize}
 
-\FloatBarrier
-\subsection{Definizioni Formali dell'Errore di Classificazione}
-\label{subsec:dm-error-formal-definitions}
-
-Sia data la funzione di predizione appresa $\hat{y} = f(\mathbf{x})$:
-\begin{enumerate}
-    \item \textbf{Errore di Addestramento (\textit{Training / Apparent Error}):}
-    Frazione di errori commessi dal modello sui record appartenenti allo stesso insieme impiegato per la costruzione:
-    \begin{equation}
-        e_{\text{train}}(f) = \frac{1}{|\mathcal{D}_{\text{train}}|} \sum_{(\mathbf{x}_i, y_i) \in \mathcal{D}_{\text{train}}} \mathbb{I}(f(\mathbf{x}_i) \ne y_i)
-    \end{equation}
-    dove $\mathbb{I}(\cdot)$ è la funzione indicatrice.
-    
-    \item \textbf{Errore di Test (\textit{Test Error}):}
-    Frazione di errori commessi sull'insieme indipendente di test:
-    \begin{equation}
-        e_{\text{test}}(f) = \frac{1}{|\mathcal{D}_{\text{test}}|} \sum_{(\mathbf{x}_j, y_j) \in \mathcal{D}_{\text{test}}} \mathbb{I}(f(\mathbf{x}_j) \ne y_j)
-    \end{equation}
-    
-    \item \textbf{Errore di Generalizzazione (\textit{Generalization Error}):}
-    Il valore atteso teorico dell'errore rispetto alla distribuzione congiunta di probabilità sottostante $\mathcal{P}(\mathcal{X}, \mathcal{Y})$:
-    \begin{equation}
-        e_{\text{gen}}(f) = \mathbb{E}_{(\mathbf{x}, y) \sim \mathcal{P}}\big[ \mathbb{I}(f(\mathbf{x}) \ne y) \big]
-    \end{equation}
-\end{enumerate}
-
-\FloatBarrier
-\subsection{Curve di Apprendimento: Underfitting e Overfitting}
-\label{subsec:dm-learning-curves}
-
-Al variare della complessità strutturale del modello (misurata negli alberi di decisione dal numero totale di nodi o foglie), l'errore di addestramento e l'errore di generalizzazione esibiscono andamenti divergenti, sintetizzati nella \autoref{fig:dm-overfitting-learning-curve}.
+Al crescere della complessit\`a dell'albero (misurata dal numero di nodi), l'errore di training e l'errore di test si comportano in modo molto diverso (\autoref{fig:dm-overfitting-learning-curve}):
+\begin{itemize}
+    \item Quando l'albero \`e troppo semplice, siamo nella zona di \textbf{underfitting}: il modello non riesce a cogliere le regole dei dati, quindi sia l'errore di training sia l'errore di test sono alti.
+    \item Quando l'albero diventa troppo complesso, entriamo nella zona di \textbf{overfitting}: il modello inizia a memorizzare i dettagli casuali e il rumore del training set. L'errore di training continua a scendere fino quasi a zero, ma l'errore di test ricomincia a salire perch\'e il modello non riesce pi\`u a generalizzare su dati nuovi.
+\end{itemize}
 
 \begin{figure}[H]
 \centering
@@ -312,204 +208,99 @@ Al variare della complessità strutturale del modello (misurata negli alberi di 
     };
 \end{tikzpicture}%
 }
-\caption{Dinamica dell'errore al crescere della complessità del modello: nella regione di underfitting il modello è eccessivamente rigido; superato il punto ottimale, subentra l'overfitting, in cui l'errore di test risale a fronte della decrescita monotona dell'errore di training.}
+\caption{Andamento dell'errore al crescere del numero di nodi: tra la zona di underfitting e quella di overfitting si trova il modello ottimale.}
 \label{fig:dm-overfitting-learning-curve}
 \end{figure}
 
-Formalizziamo i due regimi patologici:
-\begin{definition}[Underfitting]
-Un modello incorre in \textbf{underfitting} (sotto-adattamento) quando la sua complessità strutturale è insufficiente per catturare le relazioni autentiche tra attributi e classe. In questo regime, \textbf{sia l'errore di addestramento sia l'errore di generalizzazione risultano elevati}.
-\end{definition}
-
-\begin{definition}[Overfitting]
-Un modello $f$ incorre in \textbf{overfitting} (sovra-adattamento) se esiste un modello alternativo $f'$ avente un errore di addestramento maggiore ($e_{\text{train}}(f') > e_{\text{train}}(f)$), ma un errore di generalizzazione strettamente inferiore ($e_{\text{gen}}(f') < e_{\text{gen}}(f)$). Il modello memorizza il rumore specifico e le fluttuazioni stocastiche dei dati di addestramento, perdendo la capacità di generalizzare su record non osservati.
-\end{definition}
-
 \FloatBarrier
-\subsection{Studio Empirico sull'Impatto di Nodi, Rumore e Dimensioni Campionarie}
+\subsection{Esperimento sui 10.400 Punti e Cause dell'Overfitting}
 \label{subsec:dm-empirical-overfitting}
 
-Nelle note didattiche di Tan et al.~\cite{tan2018} viene condotto un celebre esperimento su 10.400 istanze bidimensionali nel dominio $[0, 20]^2$:
-\begin{itemize}
-    \item \textbf{Classe $+$ (5.200 punti):} 5.000 campioni generati da una densità gaussiana $\mathcal{N}(\boldsymbol{\mu}=[10, 10]^\top, \boldsymbol{\Sigma}=2\mathbf{I})$ e 200 punti di rumore casuale dispersi uniformemente;
-    \item \textbf{Classe $o$ (5.200 punti):} distribuzione uniforme su tutto il dominio $[0, 20]^2$.
-\end{itemize}
+Un noto esperimento illustrato da Tan et al.~\cite{tan2018} chiarisce bene questo fenomeno su $10.400$ punti bidimensionali nel quadrato $[0, 20]^2$: $5.200$ punti della classe `$+$' ($5.000$ concentrati attorno al centro $(10, 10)$ pi\`u $200$ punti di rumore sparsi) e $5.200$ punti della classe `$o$' distribuiti uniformemente su tutto il quadrato.
 
-I risultati sperimentali mettono in risalto considerazioni di straordinaria rilevanza:
-\begin{enumerate}
-    \item \textbf{Albero Semplice (4 nodi) vs Albero Complesso (50 nodi):}
-    \begin{itemize}
-        \item L'albero minimale a 4 nodi traccia 4 tagli ortogonali che delimitano un box compatto attorno al baricentro $(10, 10)$: ottiene $e_{\text{train}} \approx 0.10$ e $e_{\text{test}} \approx 0.10$.
-        \item L'albero espanso a 50 nodi genera decine di minuscole partizioni isolate per catturare individualmente i 200 outlier rumorosi: riduce $e_{\text{train}}$ a $0.065$, ma il suo errore di test degrada a $e_{\text{test}} \approx 0.17$. L'albero a 4 nodi possiede una capacità predittiva enormemente superiore.
-    \end{itemize}
-    \item \textbf{Effetto della Dimensione del Training Set:}
-    All'aumentare della numerosità campionaria $N_{\text{train}}$, la densità locale dello spazio cresce, riducendo lo scostamento statistico tra la distribuzione empirica e la distribuzione teorica. Le curve di training e test si mantengono aderenti e piatte lungo un arco di nodi molto più ampio, ritardando l'insorgenza dell'overfitting.
-    \item \textbf{Cause Primarie dell'Overfitting:}
-    \begin{itemize}
-        \item \textbf{Presenza di Rumore:} campioni etichettati erroneamente costringono l'algoritmo a creare insenature e geometrie anomale nelle frontiere;
-        \item \textbf{Mancanza di Dati Rappresentativi:} nelle regioni periferiche dello spazio dove scarseggiano campioni, l'albero è costretto a estrapolare decisioni su basi statisticamente fragili.
-    \end{itemize}
-\end{enumerate}
+Confrontando due alberi di diversa dimensione emerge un risultato netto:
+\begin{itemize}
+    \item Un \textbf{albero semplice a 4 nodi} traccia quattro tagli attorno al gruppo centrale, ottenendo sia sul training set sia sul test set un errore di circa $0.10$ ($10\%$).
+    \item Un \textbf{albero complesso a 50 nodi} crea tante piccole regioni isolate per inseguire i $200$ punti di rumore: l'errore di training scende a $0.065$, ma l'errore di test peggiora salendo a circa $0.17$.
+\end{itemize}
+L'esperimento mostra anche che, aumentando la dimensione del training set, l'overfitting si attenua perch\'e i dati diventano pi\`u densi e rappresentativi. In generale, l'overfitting nasce principalmente da due cause: la \textbf{presenza di rumore} nei dati (che spinge l'albero a creare rami per spiegare eccezioni casuali) e la \textbf{mancanza di dati rappresentativi} in alcune zone dello spazio.
 
 % ====================================================================
 \FloatBarrier
 \section{Selezione del Modello e Stima dell'Errore di Generalizzazione}
 \label{sec:dm-model-selection}
 
-Poiché l'errore commesso sul training set costituisce una stima ottimistica fallace e fuorviante delle prestazioni su dati futuri, la \textbf{Model Selection} introduce criteri analitici per selezionare l'albero dotato della migliore capacità di generalizzazione.
+Poich\'e l'errore sul training set \`e sempre troppo ottimistico, per scegliere la dimensione giusta dell'albero ci si ispira al \textbf{Rasoio di Occam}: tra due modelli che hanno un errore di addestramento simile, bisogna sempre preferire il modello \textbf{pi\`u semplice}, perch\'e \`e meno probabile che abbia memorizzato il rumore. In forma generale, si cerca di minimizzare una somma tra errore di training e una penalit\`a legata alla complessit\`a dell'albero.
 
-\FloatBarrier
-\subsection{Il Principio del Rasoio di Occam}
-\label{subsec:dm-occams-razor}
+Per stimare l'errore di generalizzazione durante la costruzione dell'albero si usano quattro tecniche principali:
 
-Il fondamento epistemologico della selezione del modello è formulato dal \textbf{Rasoio di Occam} (\textit{Occam's Razor}):
-\begin{quote}
-\textit{Dati due modelli che esibiscono un errore di addestramento comparabile, si deve costantemente preferire il modello più semplice rispetto a quello più complesso.}
-\end{quote}
-Un modello compatto dispone di un numero inferiore di gradi di libertà, rendendo improbabile che esso si sia conformato casualmente a pattern rumorosi privi di valore predittivo.
-La formulazione matematica generale penalizza esplicitamente la complessità architetturale:
-\begin{equation}
-    e_{\text{gen}}(T) = e_{\text{train}}(T, \mathcal{D}_{\text{train}}) + \alpha \cdot \text{Complexity}(T)
-\end{equation}
-dove $\alpha > 0$ è un coefficiente di regolarizzazione che controlla il compromesso tra accuratezza empirica e parsimonia strutturale.
+\begin{enumerate}
+    \item \textbf{Validation Set}: invece di usare tutti i dati etichettati per far crescere l'albero, se ne tiene da parte una porzione (\textit{Validation Set}) per misurare in modo indipendente l'errore dei sotto-alberi e decidere cosa potare. \`E semplice e affidabile, ma riduce i dati disponibili per l'addestramento.
 
-\FloatBarrier
-\subsection{Metodi Quantitativi di Stima dell'Errore}
-\label{subsec:dm-generalization-estimators}
+    \item \textbf{Stima Pessimistica (\textit{Pessimistic Error Estimate})}: proposta in C4.5~\cite{quinlan1993}, aggiunge all'errore di training una penalit\`a $\Omega$ per ciascuna delle $k$ foglie dell'albero:
+    \begin{equation}
+        e_{\text{pess}}(T) = e_{\text{train}}(T) + \Omega \cdot \frac{k}{N_{\text{train}}} = \frac{\sum_{i=1}^k (e(t_i) + \Omega)}{N_{\text{train}}}
+    \end{equation}
+    dove $e(t_i)$ \`e il numero di errori commessi nella foglia $t_i$. Ad esempio, su $N_{\text{train}} = 24$ record con $\Omega = 1.0$, confrontiamo due alberi: l'albero complesso $T_L$ ($k = 7$ foglie, $4$ errori) ha errore di training $4/24 \approx 0.1667$ ma errore pessimistico $(4 + 7)/24 = 11/24 \approx 0.4583$; l'albero semplice $T_R$ ($k = 4$ foglie, $6$ errori) ha errore di training $6/24 = 0.2500$ ma errore pessimistico $(6 + 4)/24 = 10/24 \approx 0.4167$. La stima pessimistica preferisce quindi l'albero pi\`u semplice $T_R$.
 
-Esistono quattro metodologie formali per stimare l'errore di generalizzazione durante la costruzione dell'albero:
+    \item \textbf{Principio della Minima Lunghezza di Descrizione (MDL)}: vede l'apprendimento come un problema di compressione~\cite{rissanen1978}. Il costo totale $\text{Cost}(\text{Model}, \text{Data}) = \text{Cost}(\text{Data} \mid \text{Model}) + \text{Cost}(\text{Model})$ somma i bit necessari per descrivere la struttura dell'albero e quelli necessari per codificare gli errori commessi sui dati. Si sceglie il modello che minimizza questo costo complessivo.
 
-\subsubsection{1. Utilizzo di un Validation Set}
-Il dataset di addestramento viene partizionato a priori in due blocchi disgiunti:
-\begin{itemize}
-    \item \textbf{Training Set propriamente detto:} impiegato per generare la struttura dell'albero;
-    \item \textbf{Validation Set:} impiegato per valutare l'accuratezza dei sotto-alberi e guidare la potatura.
-\end{itemize}
-Sebbene solido, questo metodo presenta lo svantaggio di sottrarre dati preziosi all'induzione primaria, risultando penalizzante in contesti a bassa disponibilità di campioni.
-
-\subsubsection{2. Stima Pessimistica dell'Errore (\textit{Pessimistic Error Estimate})}
-Proposta originariamente per C4.5~\cite{quinlan1993}, la stima pessimistica assegna un costo fisso additivo $\Omega$ a ciascun nodo foglia.
-Dato un albero $T$ avente $k$ nodi terminali costruito su $N_{\text{train}}$ record, l'errore pessimistico è formulato come:
-\begin{equation}
-    e_{\text{pess}}(T) = \frac{\sum_{i=1}^k \big( e(t_i) + \Omega \big)}{N_{\text{train}}} = e_{\text{train}}(T) + \Omega \cdot \frac{k}{N_{\text{train}}}
-\end{equation}
-dove $e(t_i)$ è il numero assoluto di errori commessi dalla foglia $t_i$. Tipicamente si imposta $\Omega = 0.5$ (correzione di continuità) o $\Omega = 1.0$.
-
-\begin{example}[Confronto tra Stima Ottimistica e Pessimistica]
-Su un dataset di $N_{\text{train}} = 24$ istanze e con parametro di penalità $\Omega = 1.0$, si pongono a confronto due alberi concorrenti:
-\begin{itemize}
-    \item \textbf{Albero Complesso $T_L$ ($k = 7$ foglie):} commette complessivamente 4 errori sui dati di addestramento ($e_{\text{train}} = 4/24$):
-    \begin{align}
-        \text{Errore di Training:} & \quad e(T_L) = \frac{4}{24} \approx 0.1667 \\
-        \text{Errore Pessimistico:} & \quad e_{\text{pess}}(T_L) = \frac{4 + 1.0 \times 7}{24} = \frac{11}{24} \approx 0.4583
-    \end{align}
-    \item \textbf{Albero Semplice $T_R$ ($k = 4$ foglie):} commette complessivamente 6 errori sui dati di addestramento ($e_{\text{train}} = 6/24$):
-    \begin{align}
-        \text{Errore di Training:} & \quad e(T_R) = \frac{6}{24} = 0.2500 \\
-        \text{Errore Pessimistico:} & \quad e_{\text{pess}}(T_R) = \frac{6 + 1.0 \times 4}{24} = \frac{10}{24} \approx 0.4167
-    \end{align}
-\end{itemize}
-\textbf{Risultato:} mentre la stima ottimistica sceglierebbe erroneamente l'albero complesso $T_L$ ($4/24 < 6/24$), la stima pessimistica inverte la graduatoria e premia correttamente l'albero semplice $T_R$ ($10/24 < 11/24$).
-\end{example}
-
-\subsubsection{3. Principio della Minima Lunghezza di Descrizione (MDL)}
-Fondato sulla teoria dell'informazione e sulla complessità di Kolmogorov~\cite{rissanen1978}, il principio MDL formalizza l'apprendimento come compressione dei dati. Il costo complessivo di trasmissione tra un mittente e un destinatario si scompone in:
-\begin{equation}
-    \text{Cost}(M, \mathcal{D}) = \text{Cost}(M) + \text{Cost}(\mathcal{D} \mid M)
-\end{equation}
-\begin{itemize}
-    \item $\text{Cost}(M)$ misura il numero di bit necessari per codificare la topologia dell'albero (numero di nodi, attributi e soglie);
-    \item $\text{Cost}(\mathcal{D} \mid M)$ misura i bit necessari per codificare le etichette reali conoscendo le previsioni del modello (pari a zero per i punti corretti, logaritmico per le eccezioni ed errori).
-\end{itemize}
-L'albero ottimale è quello che minimizza la somma totale dei bit di trasmissione.
-
-\subsubsection{4. Stima dei Limiti Statistici Superiori (\textit{Upper Bound})}
-Questo approccio assume che il numero di errori commessi da un nodo foglia $t$ segua una distribuzione binomiale $B(n_t, p)$. Fissato un livello di confidenza statistica $1 - \alpha$ (tipicamente con $\alpha = 0.25$ in C4.5), si calcola l'estremo superiore dell'intervallo di confidenza per la proporzione di errore $e'(n_t, f, \alpha)$, dove $f = e_t / n_t$.
-Se il numero totale di errori attesi stimati dopo uno split supera l'errore atteso del nodo padre non partizionato:
-\begin{equation}
-    \sum_{i=1}^k n_i \cdot e'(n_i, f_i, \alpha) > n_p \cdot e'(n_p, f_p, \alpha)
-\end{equation}
-l'algoritmo rigetta lo split impedendo la ramificazione.
+    \item \textbf{Limiti Statistici Superiori (\textit{Statistical Bounds})}: assume che gli errori in una foglia seguano una distribuzione binomiale e applica una correzione statistica (intervallo di confidenza superiore) per stimare in modo prudente il tasso di errore atteso. Se la somma degli errori attesi nei figli supera quella del nodo padre, lo split viene scartato.
+\end{enumerate}
 
 % ====================================================================
 \FloatBarrier
 \section{Tecniche di Potatura (\textit{Pruning})}
 \label{sec:dm-tree-pruning}
 
-La prevenzione e la risoluzione dell'overfitting negli alberi di decisione si attuano concretamente mediante due paradigmi di \textbf{potatura} (\textit{pruning}): \textbf{Pre-Pruning} e \textbf{Post-Pruning}.
+Le tecniche di potatura applicano i criteri appena visti per evitare alberi troppo grandi, seguendo due approcci opposti.
 
 \FloatBarrier
-\subsection{Pre-Pruning (Arresto Anticipato o Early Stopping)}
+\subsection{Pre-Pruning (Arresto Anticipato)}
 \label{subsec:dm-pre-pruning}
 
-Il \textbf{Pre-Pruning} interviene durante la discesa ricorsiva dell'algoritmo di induzione, arrestando la creazione di ulteriori rami prima che l'albero raggiunga la sua massima espansione.
-I criteri operativi più comuni includono:
-\begin{itemize}
-    \item \textbf{Soglia Minima di Istanze per Nodo:} se $|\mathcal{D}_t| < \text{min\_samples\_split}$, il nodo non viene partizionato;
-    \item \textbf{Soglia di Significativit\`a Statistica del Guadagno:} lo split viene autorizzato solo se il guadagno $\Delta = Gain$ supera un valore prefissato $\epsilon > 0$ o se un test del chi-quadrato ($\chi^2$) ne attesta la non-casualità a livello di significatività $p < 0.05$;
-    \item \textbf{Controllo di Profondit\`a Massima:} imposizione rigida di un'altezza massima dell'albero (\textit{max\_depth}).
-\end{itemize}
-\textbf{Limite del Pre-Pruning (Effetto Orizzonte):} l'arresto anticipato soffre del rischio di terminazione prematura (\textit{horizon effect}). Un attributo che offre un guadagno nullo o trascurabile a livello locale potrebbe essere il preludio necessario per effettuare uno split successivo eccezionalmente discriminante (come mostrato nel problema XOR).
+Il \textbf{Pre-Pruning} ferma la crescita dell'albero in anticipo durante la fase di costruzione, ad esempio quando il numero di campioni in un nodo scende sotto una soglia minima, quando la riduzione di impurit\`a (o il guadagno) \`e troppo piccola, o quando l'errore di generalizzazione stimato non migliora. Pur essendo molto veloce, soffre del cosiddetto \textbf{effetto orizzonte} (rischio di arresto prematuro): uno split che al momento sembra poco utile potrebbe aprire la strada a divisioni successive molto efficaci (come accade nel problema XOR).
 
 \FloatBarrier
 \subsection{Post-Pruning (Potatura a Posteriori)}
 \label{subsec:dm-post-pruning}
 
-Nel paradigma del \textbf{Post-Pruning}, si lascia crescere l'albero fino alla sua massima espansione naturale (fino a quando tutti i nodi sono puri o omogenei negli attributi). Successivamente, si esegue una scansione retrograda in senso \textbf{bottom-up} (dalle foglie verso la radice):
-\begin{enumerate}
-    \item Per ciascun nodo interno $t$, si calcola l'errore di generalizzazione stimato del sotto-albero discendente $T_t$;
-    \item Si calcola l'errore stimato qualora il sotto-albero venisse potato e sostituito da una singola foglia con classe pari alla \textbf{maggioranza} dei campioni in $t$;
-    \item Se l'errore stimato della foglia singola risulta inferiore o uguale a quello del sotto-albero ramificato, il sotto-albero viene eliminato e sostituito dalla foglia.
-\end{enumerate}
+Il \textbf{Post-Pruning} lascia invece crescere l'albero fino alla sua espansione completa, poi lo risale dal basso verso l'alto (\textbf{bottom-up}) dalle foglie verso la radice. Per ogni nodo interno si confronta l'errore di generalizzazione stimato del sotto-albero attuale (ad esempio tramite stima pessimistica, Validation Set o MDL) con quello che si otterrebbe sostituendo l'intero sotto-albero con una singola foglia etichettata con la \textbf{classe maggioritaria}: se la foglia singola ha un errore stimato minore o uguale, i rami sottostanti vengono potati.
 
 \FloatBarrier
-\subsection[Simulazione Numerica di Post-Pruning]{Simulazione Numerica\\di Post-Pruning Pessimistico}
+\subsection{Esempio Numerico di Post-Pruning Pessimistico}
 \label{subsec:dm-post-pruning-numeric-trace}
 
-Illustriamo la decisione di potatura su un nodo interno $A$ che copre $N = 30$ record di addestramento (20 di classe `Yes' e 10 di classe `No', classe maggioritaria `Yes') ramificandosi in $k = 4$ nodi foglia, applicando la stima pessimistica con penalità fogliare $\Omega = 0.5$.
+Consideriamo un nodo interno $A$ che contiene $N = 30$ record ($20$ di classe `Yes' e $10$ di classe `No') e si ramifica in $k = 4$ foglie. Applichiamo la stima pessimistica con penalit\`a $\Omega = 0.5$:
+\begin{itemize}
+    \item \textbf{Sostituzione con foglia singola ($k = 1$)}: assegnando la classe maggioritaria `Yes', si commettono $10$ errori. L'errore pessimistico vale:
+    \begin{equation*}
+        e_{\text{pess}}(\text{Foglia Singola}) = \frac{10 + 1 \times 0.5}{30} = \frac{10.5}{30} = 0.3500
+    \end{equation*}
+    \item \textbf{Sotto-albero espanso ($k = 4$ foglie)}: supponiamo che le quattro foglie abbiano rispettivamente $4$, $3$, $1$ e $1$ errori, per un totale di $9$ errori empirici (apparentemente meglio di $10$). Con la penalit\`a sulle $4$ foglie per\`o otteniamo:
+    \begin{equation*}
+        e_{\text{pess}}(\text{Sotto-Albero}) = \frac{9 + 4 \times 0.5}{30} = \frac{11.0}{30} \approx 0.3667
+    \end{equation*}
+\end{itemize}
+Poich\'e l'errore pessimistico del sotto-albero ($0.3667$) \`e maggiore di quello della foglia singola ($0.3500$), conviene potare i quattro rami e trasformare $A$ in una foglia `Yes'.
 
-\begin{enumerate}
-    \item \textbf{Valutazione dell'Ipotesi di Potatura (Sostituzione con Foglia Singola, $k = 1$):}
-    Se il nodo $A$ viene convertito in foglia, ad esso viene associata l'etichetta `Yes'. Il numero di errori di addestramento è pari al conteggio della classe minoritaria: $e = 10$.
-    L'errore pessimistico prima dello split (foglia singola) è:
-    \begin{equation}
-        e_{\text{pess}}(\text{Foglia Singola}) = \frac{10 + 1 \times 0.5}{30} = \frac{10.5}{30} \approx 0.3500
-    \end{equation}
-
-    \item \textbf{Valutazione del Sotto-Albero Espanso ($k = 4$ foglie):}
-    I quattro nodi figli presentano i seguenti conteggi e classi maggioritarie:
-    \begin{itemize}
-        \item Figlio 1 ($n_1 = 12$, `Yes': 8, `No': 4): classe maggioritaria `Yes', errori empirici $e_1 = 4$;
-        \item Figlio 2 ($n_2 = 7$, `Yes': 3, `No': 4): classe maggioritaria `No', errori empirici $e_2 = 3$;
-        \item Figlio 3 ($n_3 = 5$, `Yes': 4, `No': 1): classe maggioritaria `Yes', errori empirici $e_3 = 1$;
-        \item Figlio 4 ($n_4 = 6$, `Yes': 5, `No': 1): classe maggioritaria `Yes', errori empirici $e_4 = 1$.
-    \end{itemize}
-    Il numero totale di errori empirici del sotto-albero è $4 + 3 + 1 + 1 = 9$ (apparentemente migliore dei 10 errori della foglia singola). Tuttavia, incorporando la penalità di complessità per le $k = 4$ foglie:
-    \begin{equation}
-        e_{\text{pess}}(\text{Sotto-Albero}) = \frac{9 + 4 \times 0.5}{30} = \frac{9 + 2.0}{30} = \frac{11.0}{30} \approx 0.3667
-    \end{equation}
-\end{enumerate}
-
-\textbf{Decisione Algoritmica:} Poiché la stima dell'errore pessimistico del sotto-albero ramificato ($\frac{11.0}{30} = 0.3667$) è strettamente superiore rispetto a quella della foglia collassata ($\frac{10.5}{30} = 0.3500$), l'algoritmo procede alla potatura: elimina i quattro rami e converte il nodo $A$ in una foglia terminale con etichetta $\text{Class} = \text{Yes}$.
-
-La Tabella~\ref{tab:dm-pruning-comparison} riassume sinotticamente il confronto tra le due metodologie di potatura.
+La \autoref{tab:dm-pruning-comparison} riassume le differenze tra Pre-Pruning e Post-Pruning.
 
 \begin{table}[H]
 \centering
-\caption{Confronto sinottico tra le strategie di potatura per alberi di decisione.}
+\caption{Confronto tra Pre-Pruning e Post-Pruning negli alberi di decisione.}
 \label{tab:dm-pruning-comparison}
 \vspace{2mm}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{lcc}
 \toprule
-\textbf{Dimensione di Confronto} & \textbf{Pre-Pruning (Arresto Anticipato)} & \textbf{Post-Pruning (Potatura Retrograda)} \\
+\textbf{Caratteristica} & \textbf{Pre-Pruning (Arresto Anticipato)} & \textbf{Post-Pruning (Potatura a Posteriori)} \\
 \midrule
-\textbf{Fase di Intervento} & Durante la crescita top-down dell'albero & Dopo la completa espansione bottom-up \\
-\textbf{Costo Computazionale} & Estremamente ridotto (alberi più piccoli) & Moderato/Alto (richiede crescita completa) \\
-\textbf{Rischio Principale} & Arresto prematuro (Effetto Orizzonte, es. XOR) & Sovraccarico di memoria durante la crescita \\
-\textbf{Criteri Guida} & Soglie su campioni minimi, $\Delta$ Gain, test $\chi^2$ & Stima pessimistica, Validation Set, MDL \\
-\textbf{Accuratezza Finale} & Moderata su problemi complessi & Tipicamente superiore e ottimizzata \\
-\textbf{Algoritmi Simbolo} & ID3 (rudimentale), CART (con vincoli) & C4.5, CART (Cost-Complexity Pruning) \\
+\textbf{Momento di intervento} & Durante la crescita top-down & Dopo la crescita completa, in ordine bottom-up \\
+\textbf{Costo computazionale} & Basso (genera alberi pi\`u piccoli) & Pi\`u alto (richiede prima l'albero completo) \\
+\textbf{Rischio principale} & Arresto prematuro (effetto orizzonte) & Maggiore uso di memoria iniziale \\
+\textbf{Criteri utilizzati} & Soglie su campioni minimi, impurit\`a, errore stimato & Stima pessimistica, Validation Set, MDL \\
+\textbf{Qualit\`a finale} & Buona, ma pu\`o perdere pattern complessi & Generalmente superiore e pi\`u affidabile \\
 \bottomrule
 \end{tabular}%
 }

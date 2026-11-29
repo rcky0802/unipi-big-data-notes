@@ -86,18 +86,18 @@ Questo laboratorio pratico illustra le metodologie e le librerie Python speciali
 Quando il dataset $\mathcal{D} = \{x_1, x_2, \dots, x_n\}$ è costituito interamente da $m$ attributi categorici nominali, l'operazione di minimizzazione dei minimi quadrati del K-Means fallisce, poiché le modalità non godono di ordinamento né di scala metrica continua. Zhexue Huang (1997, 1998 \cite{huang1998}) ha introdotto l'algoritmo \textbf{K-Modes}, che estende il paradigma di K-Means mediante tre sostituzioni fondamentali:
 \begin{enumerate}
     \item \textbf{Dissimilarità di Corrispondenza Semplice (Simple Matching Distance):} la distanza tra due istanze categoriche $x, y \in \mathcal{D}$ è definita come il numero totale di disaccordi attributo per attributo:
-    \begin{equation}
+    \begin{equation*}
         d(x, y) = \sum_{j=1}^m \delta(x_j, y_j), \qquad \text{dove } \delta(x_j, y_j) = \begin{cases} 0 & \text{se } x_j = y_j \\ 1 & \text{se } x_j \ne y_j \end{cases}
-    \end{equation}
+    \end{equation*}
     \item \textbf{Centroidi Definiti come Modi:} il baricentro di un cluster $C_l$ non è una media aritmetica, bensì un vettore di modalità $\mathbf{q}_l = (q_{l,1}, q_{l,2}, \dots, q_{l,m})$ detto \textbf{moda del cluster}. Ciascuna componente $q_{l,j}$ corrisponde alla modalità empiricamente più frequente assunta dall'attributo $j$-esimo tra gli oggetti appartenenti a $C_l$:
-    \begin{equation}
+    \begin{equation*}
         q_{l,j} = \arg\max_{c \in \operatorname{DOM}(A_j)} |\{ x \in C_l \mid x_j = c \}|
-    \end{equation}
+    \end{equation*}
     È dimostrato formalmente che tale scelta minimizza la somma delle distanze di matching $\sum_{x \in C_l} d(x, \mathbf{q}_l)$ \cite{huang1998}.
     \item \textbf{Funzione di Costo Globale:}
-    \begin{equation}
+    \begin{equation*}
         J_{\text{modes}} = \sum_{l=1}^k \sum_{x \in C_l} d(x, \mathbf{q}_l) = \sum_{l=1}^k \sum_{x \in C_l} \sum_{j=1}^m \delta(x_j, q_{l,j})
-    \end{equation}
+    \end{equation*}
 \end{enumerate}
 
 \paragraph{Implementazione Pratica con la Libreria \texttt{kmodes}}
@@ -139,17 +139,16 @@ print(modes_df[cols])
 Nella grande maggioranza degli scenari reali i dati presentano natura eterogenea mista: ogni oggetto $x_i$ è partizionato in una componente continua $x_i^r \in \mathbb{R}^{p_r}$ e una componente categorica $x_i^c \in \mathcal{C}^{p_c}$. 
 
 L'algoritmo \textbf{K-Prototypes} unifica K-Means e K-Modes definendo una misura di dissimilarità ibrida ponderata da un iperparametro di bilanciamento $\gamma \ge 0$:
-\begin{equation}
+\begin{equation*}
     d(x_i, x_l) = \sum_{j=1}^{p_r} (x_{ij}^r - x_{lj}^r)^2 + \gamma \sum_{j=1}^{p_c} \delta(x_{ij}^c, x_{lj}^c)
-    \label{eq:kprototypes-dist}
-\end{equation}
+\end{equation*}
 \begin{itemize}
     \item \textbf{Ruolo di $\gamma$:} funge da tasso di conversione di trade-off tra la dispersione euclidea delle variabili continue e il numero di disaccordi categorici. Se $\gamma = 0$, l'algoritmo ignora completamente le etichette categoriche collassando a un ordinario K-Means; al crescere di $\gamma$, le discrepanze categoriche penalizzano la vicinanza molto più della distanza geometrica nello spazio reale. Nelle implementazioni pratiche, un'euristica robusta consiste nel porre $\gamma$ proporzionale alla varianza media delle feature numeriche.
     \item \textbf{Prototipo del Cluster:} il centroide $\mathbf{p}_l$ è un'entità mista composta dalla \textbf{media aritmetica} per le $p_r$ coordinate numeriche e dalla \textbf{moda empirica} per le $p_c$ coordinate categoriche.
     \item \textbf{Funzione Obiettivo:}
-    \begin{equation}
+    \begin{equation*}
         J_{\text{proto}} = \sum_{l=1}^k \sum_{x_i \in C_l} \left( \sum_{j=1}^{p_r} (x_{ij}^r - \mu_{lj})^2 + \gamma \sum_{j=1}^{p_c} \delta(x_{ij}^c, q_{lj}) \right)
-    \end{equation}
+    \end{equation*}
 \end{itemize}
 
 \begin{lstlisting}[language=Python, caption={Clustering eterogeneo su dati misti con K-Prototypes.}]
@@ -178,9 +177,9 @@ print(f"Iperparametro gamma stimato: {kproto.gamma:.4f}")
 
 \paragraph{Alternativa Non Parametrica: La Distanza di Gower}
 Un approccio alternativo all'adattamento del modello algoritmico consiste nell'utilizzare un algoritmo basato su matrice di distanza (es. PAM/K-Medoids o clustering gerarchico agglomerativo) calcolando preventivamente la \textbf{distanza di Gower} \cite{gower1971}:
-\begin{equation}
+\begin{equation*}
     S_{G}(x_i, x_l) = \frac{\sum_{j=1}^m w_j s_{j}(x_i, x_l)}{\sum_{j=1}^m w_j}
-\end{equation}
+\end{equation*}
 dove $s_j(x_i, x_l) = 1 - \frac{|x_{ij} - x_{lj}|}{R_j}$ per variabili quantitative normalizzate sul range $R_j = \max(A_j) - \min(A_j)$, e $s_j(x_i, x_l) = 1 - \delta(x_{ij}, x_{lj})$ per attributi categorici. Il vantaggio di K-Prototypes rispetto a Gower risiede nella scalabilità computazionale: K-Prototypes opera in tempo lineare rispetto al numero di oggetti $\mathcal{O}(k \cdot n \cdot m \cdot t)$, evitando il collo di bottiglia quadratico $\mathcal{O}(n^2)$ della matrice di similarità completa.
 
 \FloatBarrier
@@ -188,18 +187,11 @@ dove $s_j(x_i, x_l) = 1 - \frac{|x_{ij} - x_{lj}|}{R_j}$ per variabili quantitat
 \label{sec:lab-multiview-data}
 
 \FloatBarrier
-\subsubsection{Definizione Formale del Problema Multi-View}
+\subsubsection{Il Problema Multi-View e il Benchmark UCI Multiple Features}
 \label{subsec:lab-mv-definition}
 
-\begin{definition}[Dataset Multi-View]
-Un dataset multi-vista è formalmente definito da una collezione di $V \ge 2$ matrici eterogenee che descrivono il medesimo insieme di $n$ entità condivise:
-\begin{equation}
-    \mathcal{X} = \big\{ X^{(1)}, X^{(2)}, \dots, X^{(V)} \big\}, \qquad X^{(v)} \in \mathbb{R}^{n \times d_v}
-\end{equation}
-dove ogni vista $v \in \{1, \dots, V\}$ possiede dimensionalità propria $d_v$, e le feature in $X^{(v)}$ catturano proprietà fisiche, statistiche o semantiche eterogenee.
-\end{definition}
+Un dataset multi-vista è formato da $V \ge 2$ matrici $X^{(1)}, \dots, X^{(V)}$ ($X^{(v)} \in \mathbb{R}^{n \times d_v}$) che descrivono gli stessi $n$ oggetti attraverso rappresentazioni diverse (con $d_v$ feature per ciascuna vista $v$).
 
-\paragraph{Il Benchmark Sperimentale: UCI Multiple Features}
 Per confrontare le strategie di fusione viene impiegato il dataset canonico \textit{UCI Multiple Features} \cite{perry2021}, costituito da $n = 2000$ campioni di cifre manoscritte ($0 \dots 9$, $200$ istanze per ciascuna delle $k=10$ classi) rappresentate attraverso 6 distinte modalità:
 \begin{itemize}
     \item \textbf{Fourier (\texttt{mfeat-fou}):} 76 coefficienti di forma della trasformata di Fourier.
@@ -274,9 +266,9 @@ I risultati sperimentali mostrano forti disparità di potere discriminante tra l
 \label{subsec:lab-early-fusion}
 
 La strategia di \textbf{Early Fusion} (nota anche come \textit{Feature-Level Fusion}) rappresenta l'approccio intuitivamente più immediato: tutte le matrici di vista $X^{(v)}$ vengono concatenate orizzontalmente in una matrice globale unificata:
-\begin{equation}
+\begin{equation*}
     X_{\text{early}} = \big[ X^{(1)} \mid X^{(2)} \mid \dots \mid X^{(V)} \big] \in \mathbb{R}^{n \times \sum_{v=1}^V d_v}
-\end{equation}
+\end{equation*}
 Successivamente, un algoritmo di clustering convenzionale (come K-Means) viene addestrato direttamente sulla matrice concatenata.
 
 \begin{lstlisting}[language=Python, caption={Implementazione di Early Fusion con concatenazione e K-Means.}]
@@ -337,22 +329,22 @@ L'algoritmo \textbf{MCLA} (\textit{Meta-Clustering Algorithm}), sviluppato da Al
 \paragraph{I 4 Passi Algoritmici di MCLA}
 \begin{enumerate}
     \item \textbf{Costruzione dell'Ipergrafo di Incidenza:} ciascun cluster di ciascuna partizione è rappresentato come un vettore binario indicatore $\mathbf{h} \in \{0, 1\}^n$, dove $h_i = 1$ se l'oggetto $x_i$ appartiene al cluster. Concatenando orizzontalmente tutti gli indicatori delle $V$ viste si ottiene la matrice di incidenza $H \in \{0, 1\}^{n \times m}$, con $m = \sum_{v=1}^V k_v$:
-    \begin{equation}
+    \begin{equation*}
         H = \big[ H^{(1)} \mid H^{(2)} \mid \dots \mid H^{(V)} \big] = \big[ \mathbf{h}_1, \mathbf{h}_2, \dots, \mathbf{h}_m \big]
-    \end{equation}
+    \end{equation*}
     \item \textbf{Costruzione del Meta-Grafo $G_M = (V_M, E_M)$:} si compie un radicale cambio di prospettiva: i \textbf{vertici} $V_M$ del nuovo meta-grafo sono gli $m$ cluster (colonne di $H$), non più i dati originari. Il peso dell'arco tra due cluster $\mathbf{h}_a$ e $\mathbf{h}_b$ è definito dalla loro \textbf{similarità di Jaccard}:
-    \begin{equation}
+    \begin{equation*}
         w_{ab} = \frac{|\mathbf{h}_a \cap \mathbf{h}_b|}{|\mathbf{h}_a \cup \mathbf{h}_b|} = \frac{\mathbf{h}_a^\top \mathbf{h}_b}{\|\mathbf{h}_a\|_1 + \|\mathbf{h}_b\|_1 - \mathbf{h}_a^\top \mathbf{h}_b}
-    \end{equation}
+    \end{equation*}
     \item \textbf{Partizionamento del Meta-Grafo:} il grafo $G_M$ viene partizionato in $k$ gruppi bilanciati di cluster disgiunti detti \textbf{meta-cluster} $\mathcal{M}_1, \dots, \mathcal{M}_k$ (tramite algoritmi spettrali o METIS), raggruppando cluster estratti da viste diverse che identificano popolazioni fortemente sovrapposte.
     \item \textbf{Collasso e Assegnazione di Consenso:} per ogni meta-cluster $\mathcal{M}_l$, si calcola il vettore di associazione media dell'oggetto $x_i$:
-    \begin{equation}
+    \begin{equation*}
         a_{il} = \frac{1}{|\mathcal{M}_l|} \sum_{\mathbf{h}_j \in \mathcal{M}_l} H_{ij} \in [0, 1]
-    \end{equation}
+    \end{equation*}
     L'oggetto $x_i$ viene infine assegnato al cluster di consenso per il quale esprime la massima probabilità di appartenenza empirica:
-    \begin{equation}
+    \begin{equation*}
         C^*(x_i) = \arg\max_{l \in \{1, \dots, k\}} a_{il}
-    \end{equation}
+    \end{equation*}
 \end{enumerate}
 
 \begin{lstlisting}[language=Python, caption={Late Fusion mediante l'algoritmo di consenso MCLA.}]
@@ -383,9 +375,9 @@ La limitazione intrinseca di Early e Late Fusion consiste nella rigida separazio
 \label{subsec:lab-mv-kmeans}
 
 L'algoritmo \textbf{Multi-View K-Means} estende K-Means al contesto multi-modale adottando una logica di \textit{co-training}. Invece di proiettare i punti in un unico spazio concatenato, l'algoritmo mantiene vettori di centroidi distinti $C^{(v)} \in \mathbb{R}^{k \times d_v}$ per ciascuna vista, vincolando le osservazioni a convergere verso una matrice di assegnazione cluster congiunta $Y \in \{0, 1\}^{n \times k}$:
-\begin{equation}
+\begin{equation*}
     \min_{Y, \{C^{(v)}\}} \sum_{v=1}^V \sum_{i=1}^n \sum_{l=1}^k Y_{il} \| x_i^{(v)} - \mathbf{c}_l^{(v)} \|_2^2
-\end{equation}
+\end{equation*}
 
 \begin{lstlisting}[language=Python, caption={Joint clustering con Multi-View K-Means.}]
 from mvlearn.cluster import MultiviewKMeans
@@ -405,24 +397,12 @@ results["Joint: MV-KMeans"] = evaluate_clustering(
 
 Mentre K-Means presuppone cluster a simmetria iper-sferica convessa, il clustering spettrale consente di estrarre geometrie non-lineari arbitrarie analizzando gli autovettori del Laplaciano del grafo di vicinato. Nel contesto multi-view, il modello d'avanguardia è il \textbf{Co-Regularized Multi-View Spectral Clustering} proposto da Abhishek Kumar, Piyush Rai e Hal Daum{\'e} III (2011 \cite{kumar2011}).
 
-\paragraph{Formulazione Matematica della Co-Regolarizzazione}
-Siano $L_{\text{sym}}^{(v)} = I - (D^{(v)})^{-1/2} W^{(v)} (D^{(v)})^{-1/2}$ le matrici Laplaciane normalizzate calcolate sui grafi di similarità $k$-NN di ciascuna vista $v$. Per ogni vista viene appresa una matrice di incorporamento spettrale $U^{(v)} \in \mathbb{R}^{n \times k}$ le cui colonne sono ortonormali ($(U^{(v)})^\top U^{(v)} = I$).
-
-Per forzare le rappresentazioni spettrali delle diverse viste ad accordarsi sulla medesima struttura di clustering latente, viene introdotto un termine di penalità di disaccordo basato sulla distanza tra matrici di proiezione ortogonale:
-\begin{align}
-    D(U^{(v)}, U^{(w)}) &= \| U^{(v)}(U^{(v)})^\top - U^{(w)}(U^{(w)})^\top \|_F^2 \nonumber \\
-    &= 2k - 2 \operatorname{Tr}\big( U^{(v)}(U^{(v)})^\top U^{(w)}(U^{(w)})^\top \big)
-\end{align}
-La funzione obiettivo globale da minimizzare è:
-\begin{equation}
+\paragraph{Formulazione della Co-Regolarizzazione}
+Per ciascuna vista $v$ si calcola la matrice Laplaciana normalizzata $L_{\text{sym}}^{(v)}$ sul grafo di vicinato $k$-NN e si apprende un embedding spettrale $U^{(v)} \in \mathbb{R}^{n \times k}$ con colonne ortonormali. Per fare in modo che le diverse viste concordino sulla stessa struttura di cluster, si minimizza la somma dei tagli normalizzati di ogni vista meno un termine di accordo tra coppie di viste pesato da $\lambda \ge 0$ (\texttt{v\_lambda}):
+\begin{equation*}
     \min_{\{U^{(v)}\}_{v=1}^V} \sum_{v=1}^V \operatorname{Tr}\Big( (U^{(v)})^\top L_{\text{sym}}^{(v)} U^{(v)} \Big) - \lambda \sum_{1 \le v < w \le V} \operatorname{Tr}\Big( U^{(v)}(U^{(v)})^\top U^{(w)}(U^{(w)})^\top \Big)
-    \label{eq:coreg-spectral-objective}
-\end{equation}
-sotto il vincolo $(U^{(v)})^\top U^{(v)} = I$ per ogni $v$.
-\begin{itemize}
-    \item Il primo termine minimizza il taglio normalizzato (\textit{normalized cut}) specifico della singola vista $v$.
-    \item Il secondo termine, pesato dall'iperparametro di regolarizzazione $\lambda \ge 0$ (\texttt{v\_lambda}), incentiva le proiezioni spettrali $U^{(v)}$ e $U^{(w)}$ a essere mutuamente predittive e geometricamente coerenti.
-\end{itemize}
+\end{equation*}
+sotto il vincolo $(U^{(v)})^\top U^{(v)} = I$.
 
 \begin{lstlisting}[language=Python, caption={Esecuzione di Multi-View Spectral Clustering e Co-Regularized Spectral Clustering.}]
 from mvlearn.cluster import (

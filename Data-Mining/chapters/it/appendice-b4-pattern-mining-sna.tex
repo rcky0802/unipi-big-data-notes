@@ -60,10 +60,10 @@ A differenza delle tradizionali matrici numeriche di feature in $\mathbb{R}^{n \
 Nella pratica industriale e analitica, i dati si presentano principalmente sotto tre forme distinte:
 \begin{enumerate}
     \item \textbf{Rappresentazione Relazionale (Paniere Verticale):} ogni record specifica una coppia $\langle \text{Basket\_ID}, \text{Item\_ID} \rangle$. È la tipica struttura normalizzata dei database SQL di cassa o ordini di e-commerce.
-    \item \textbf{Rappresentazione a Lista di Panieri (Orizzontale):} ogni istanza corrisponde a una transazione rappresentata come lista o insieme di identificativi di prodotto:
-    \begin{equation}
-        \mathcal{D}_{\text{list}} = \big[ [\text{``Pane''}, \text{``Latte''}],\ [\text{``Pane''}, \text{``Uova''}],\ [\text{``Pane''}, \text{``Latte''}, \text{``Uova''}] \big]
-    \end{equation}
+    \item \textbf{Rappresentazione a Lista di Panieri (Orizzontale):} ogni istanza corrisponde a una transazione rappresentata come lista di identificativi di prodotto, ad esempio:
+    \begin{equation*}
+        \mathcal{D}_{\text{list}} = \big[ [\text{``Pane''}, \text{``Latte''}],\ [\text{``Pane''}, \text{``Uova''}],\ [\text{``Pane''}, \text{``Latte''}, \text{``Uova''}] \big].
+    \end{equation*}
     \item \textbf{Rappresentazione Tabellare Classica:} ogni riga modella un'entità (es. un individuo con attributi demografici come età, occupazione, reddito) che necessita di discretizzazione e codifica prima di poter essere processata dagli algoritmi di associazione.
 \end{enumerate}
 
@@ -123,25 +123,8 @@ print(f"Dimensioni matrice binaria di input: {df_encoded.shape}")
 \subsubsection{Estrazione di Itemset Frequenti con Apriori e FP-Growth}
 \label{subsec:lab-apriori-fpgrowth}
 
-\begin{definition}[Supporto di un Itemset]
-Dato un itemset $X \subseteq \mathcal{I}$, il suo \textbf{supporto} assoluto $\sigma(X)$ è il numero di transazioni in $\mathcal{D}$ che contengono $X$. Il supporto relativo $s(X)$ è la frazione di transazioni:
-\begin{equation}
-    s(X) = \frac{|\{T \in \mathcal{D} \mid X \subseteq T\}|}{|\mathcal{D}|}
-\end{equation}
-Un itemset è detto \textbf{frequente} se $s(X) \ge \text{minsup}$, dove $\text{minsup} \in (0, 1]$ è una soglia stabilita dall'analista.
-\end{definition}
-
 \paragraph{L'Algoritmo Apriori}
-L'algoritmo Apriori \cite{agrawal1994} poggia sul celebre \textbf{principio di anti-monotonicità del supporto}:
-\begin{equation}
-    \forall X, Y \subseteq \mathcal{I}: \quad X \subseteq Y \implies s(Y) \le s(X)
-\end{equation}
-Se un insieme $X$ non è frequente, nessun suo sovra-insieme $Y \supset X$ può essere frequente. L'algoritmo procede per livelli incrementali ($k = 1, 2, \dots$):
-\begin{enumerate}
-    \item Generazione candidati $C_k$ mediante operazione di join $L_{k-1} \bowtie L_{k-1}$.
-    \item Potatura dei candidati che contengono almeno un sotto-insieme di cardinalità $k-1$ non appartenente a $L_{k-1}$.
-    \item Scansione dell'intero dataset $\mathcal{D}$ per calcolare il supporto esatto dei candidati sopravvissuti e definire $L_k$.
-\end{enumerate}
+Come visto nel Capitolo~\ref{chap:dm-association-analysis}, l'algoritmo Apriori~\cite{agrawal1994} sfrutta il principio di anti-monotonicit\`a del supporto ($X \subseteq Y \implies s(Y) \le s(X)$) per estrarre per livelli gli itemset frequenti con supporto relativo $s(X) \ge \text{minsup}$: genera i candidati $C_k$, pota quelli con sottoinsiemi non frequenti e scansiona il dataset per calcolare i supporti esatti.
 
 \begin{lstlisting}[language=Python, caption={Estrazione itemset frequenti con Apriori tramite \texttt{mlxtend}}.]
 from mlxtend.frequent_patterns import apriori
@@ -196,10 +179,7 @@ print(f"Itemset frequenti (FP-Growth): {len(frequent_itemsets_fpg)}")
 \end{lstlisting}
 
 \paragraph{Confronto Prestazionale ed Efficienza di Compattazione}
-L'efficienza relativa tra Apriori e FP-Growth dipende in modo determinante dalla densità della matrice e dal \textbf{fattore di compattazione} (\textit{compaction factor}) dell'FP-Tree:
-\begin{equation}
-    \mathcal{CF} = \frac{\sum_{T \in \mathcal{D}} |T|}{\text{Numero totale di nodi dell'FP-Tree}}
-\end{equation}
+L'efficienza relativa tra Apriori e FP-Growth dipende dalla densità della matrice e dal \textbf{fattore di compattazione} dell'FP-Tree, $\mathcal{CF} = \frac{\sum_{T \in \mathcal{D}} |T|}{\text{Numero totale di nodi dell'FP-Tree}}$:
 \begin{itemize}
     \item Quando i dati sono fortemente correlati o presentano transazioni lunghe e dense di item condivisi, $\mathcal{CF} \gg 1$: l'albero FP condensa enormi volumi di informazioni in pochissimi nodi, rendendo FP-Growth ordini di grandezza più rapido di Apriori.
     \item Al contrario, in presenza di dataset sparsi o su proiezioni con basso numero di transazioni e itemset ortogonali (es. \texttt{df\_encoded.iloc[0:400, 0:30]}), il costo di costruzione della struttura ad albero e la gestione dei puntatori orizzontali può risultare paragonabile o persino leggermente superiore al semplice filtraggio vettoriale booleano di Apriori.
@@ -220,43 +200,12 @@ Nel benchmarking svolto con \texttt{\%timeit}:
 \subsubsection{Generazione e Validazione delle Regole di Associazione}
 \label{subsec:lab-association-rules}
 
-Estratti gli itemset frequenti $\mathcal{F}$, l'obiettivo dell'analisi è derivare implicazioni logico-probabilistiche della forma:
-\begin{equation}
-    X \implies Y \quad \text{con } X, Y \subset \mathcal{I}, \quad X \cap Y = \emptyset, \quad X \cup Y \in \mathcal{F}
-\end{equation}
-dove $X$ è detto \textbf{antecedente} e $Y$ \textbf{conseguente}.
-
-\begin{definition}[Metriche di Significatività delle Regole]
-Le regole vengono valutate mediante una batteria di metriche quantitative complementari:
+Estratti gli itemset frequenti $\mathcal{F}$, si generano le regole $X \implies Y$ ($X \cap Y = \emptyset$, $X \cup Y \in \mathcal{F}$). Oltre a \textbf{Supporto} e \textbf{Confidenza} (già definiti nel Capitolo~\ref{chap:dm-association-analysis}), \texttt{mlxtend} calcola tre metriche utili per filtrare regole davvero informative:
 \begin{itemize}
-    \item \textbf{Supporto:} frazione di transazioni che contengono congiuntamente antecedente e conseguente:
-    \begin{equation}
-        \text{Support}(X \implies Y) = s(X \cup Y) = P(X \cap Y)
-    \end{equation}
-    \item \textbf{Confidenza:} probabilità condizionata che una transazione contenga $Y$ dato che contiene $X$:
-    \begin{equation}
-        \text{Confidence}(X \implies Y) = \frac{s(X \cup Y)}{s(X)} = P(Y \mid X)
-    \end{equation}
-    \item \textbf{Lift (Interest):} rapporto tra la frequenza congiunta osservata e quella attesa nell'ipotesi di indipendenza statistica tra $X$ e $Y$:
-    \begin{equation}
-        \text{Lift}(X \implies Y) = \frac{P(X \cap Y)}{P(X) \cdot P(Y)} = \frac{\text{Confidence}(X \implies Y)}{s(Y)}
-    \end{equation}
-    \begin{itemize}
-        \item $\text{Lift} > 1$: attrazione/dipendenza positiva ($X$ favorisce la presenza di $Y$).
-        \item $\text{Lift} = 1$: perfetta indipendenza stocastica tra antecedente e conseguente.
-        \item $\text{Lift} < 1$: repulsione/sostituzione negativa ($X$ inibisce la presenza di $Y$).
-    \end{itemize}
-    \item \textbf{Leverage:} differenza assoluta tra frequenza congiunta osservata e frequenza attesa:
-    \begin{equation}
-        \text{Leverage}(X \implies Y) = P(X \cap Y) - P(X) \cdot P(Y)
-    \end{equation}
-    \item \textbf{Conviction:} misura di sensibilità all'errore della regola. Valuta quanto spesso la regola fallirebbe se l'associazione fosse puramente casuale:
-    \begin{equation}
-        \text{Conviction}(X \implies Y) = \frac{1 - s(Y)}{1 - \text{Confidence}(X \implies Y)} = \frac{P(\neg Y)}{P(\neg Y \mid X)}
-    \end{equation}
-    Se la confidenza tende a $1$, la conviction diverge a $+\infty$ (regola esatta deterministica).
+    \item \textbf{Lift}: $\frac{P(X \cap Y)}{P(X) P(Y)}$ (valori $> 1$ indicano dipendenza positiva, $= 1$ indipendenza, $< 1$ dipendenza negativa);
+    \item \textbf{Leverage}: $P(X \cap Y) - P(X) P(Y)$ (differenza tra frequenza osservata e attesa sotto indipendenza);
+    \item \textbf{Conviction}: $\frac{1 - s(Y)}{1 - \text{Confidence}(X \implies Y)}$ (misura quanto spesso la regola fallirebbe se $X$ e $Y$ fossero indipendenti; diverge a $+\infty$ per regole deterministiche).
 \end{itemize}
-\end{definition}
 
 \begin{lstlisting}[language=Python, caption={Estrazione e filtraggio avanzato delle regole d'associazione.}]
 from mlxtend.frequent_patterns import association_rules
@@ -289,15 +238,9 @@ print(filtered_rules[cols].head(3))
 \subsubsection{Generalized Sequential Pattern Mining (GSP)}
 \label{subsec:lab-gsp-sequential}
 
-Quando le transazioni sono ordinate temporalmente per ciascun utente, l'analisi degli itemset atemporali evolve in \textbf{Sequential Pattern Mining} \cite{agrawal1995}.
-\begin{itemize}
-    \item Un \textbf{evento} (o itemset elementare) $e_i = \{i_1, i_2, \dots, i_k\}$ è un insieme di item acquisiti nel medesimo istante temporale.
-    \item Una \textbf{sequenza} $s = \langle e_1, e_2, \dots, e_p \rangle$ è una lista ordinata di eventi.
-    \item La lunghezza $|s|$ è il numero di eventi; una sequenza con $k$ item totali è detta $k$-sequenza.
-    \item Una sequenza $\alpha = \langle a_1, \dots, a_n \rangle$ è una \textbf{sottosequenza} di $\beta = \langle b_1, \dots, b_m \rangle$ ($\alpha \sqsubseteq \beta$) se esistono indici $1 \le j_1 < j_2 < \dots < j_n \le m$ tali che $a_1 \subseteq b_{j_1}, a_2 \subseteq b_{j_2}, \dots, a_n \subseteq b_{j_n}$.
-\end{itemize}
+Quando le transazioni sono ordinate nel tempo, si passa al \textbf{Sequential Pattern Mining} (Capitolo~\ref{chap:dm-sequential-pattern-mining}) \cite{agrawal1995}.
 
-\paragraph{Vincoli Temporali Strutturati nell'Algoritmo GSP}
+\paragraph{Vincoli Temporali nell'Algoritmo GSP}
 L'algoritmo GSP (\textit{Generalized Sequential Pattern}) estende Apriori introducendo vincoli realistici sulle transizioni temporali tra eventi:
 \begin{enumerate}
     \item \textbf{Min-gap ($ng$):} tempo minimo intercorrente tra due eventi consecutivi del pattern. Se $t(e_j) - t(e_{j-1}) < ng$, l'occorrenza è invalidata (evita di considerare ripetizioni quasi-istantanee).
@@ -434,46 +377,46 @@ WG.add_edge("Charlie", "David", weight=8.0)
 
 \paragraph{Gradi e Distribuzione dei Gradi}
 Il \textbf{grado} $k_i$ di un nodo $v_i$ è il numero di archi incidenti su di esso. Per grafi non orientati:
-\begin{equation}
+\begin{equation*}
     k_i = \sum_{j=1}^N A_{ij}, \qquad \langle k \rangle = \frac{1}{N} \sum_{i=1}^N k_i = \frac{2L}{N}
-\end{equation}
+\end{equation*}
 Nei grafi orientati si distinguono l'in-degree $k_i^{\text{in}}$ (archi entranti) e l'out-degree $k_i^{\text{out}}$ (archi uscenti), con $\langle k^{\text{in}} \rangle = \langle k^{\text{out}} \rangle = \frac{L}{N}$. Nei grafi pesati si quantifica la \textbf{forza} (\textit{strength}): $s_i = \sum_{j} w_{ij}$.
 
 La \textbf{distribuzione dei gradi} $P(k)$ quantifica la probabilità che un nodo estratto uniformemente a caso possieda grado $k$:
-\begin{equation}
+\begin{equation*}
     P(k) = \frac{N_k}{N}
-\end{equation}
+\end{equation*}
 dove $N_k$ è il conteggio dei vertici di grado $k$. Nelle reti casuali omogenee (modello di Erd\H{o}s-R{\'e}nyi), $P(k)$ segue una distribuzione binomiale che converge a una Poissoniana con varianza ristretta attorno a $\langle k \rangle$. Nelle reti reali complesse (\textit{scale-free}) $P(k)$ segue una legge di potenza (\textit{power-law}):
-\begin{equation}
+\begin{equation*}
     P(k) \sim k^{-\gamma}, \qquad 2 \le \gamma \le 3
-\end{equation}
+\end{equation*}
 caratterizzata da una frazione dominante di nodi a basso grado e code pesanti popolate da super-connettori (\textit{hub}).
 
 \paragraph{Densità di Rete}
 La \textbf{densità} $\rho(G) \in [0, 1]$ esprime la frazione di collegamenti esistenti rispetto a quelli teoricamente possibili:
-\begin{equation}
+\begin{equation*}
     \rho_{\text{undirected}} = \frac{2L}{N(N-1)}, \qquad \rho_{\text{directed}} = \frac{L}{N(N-1)}
-\end{equation}
+\end{equation*}
 Le reti reali (sociali, biologiche, infrastrutturali) mostrano una densità estremamente ridotta ($\rho \ll 1$), configurandosi come grafi marcatamente sparsi.
 
 \paragraph{Distanze Geodetiche, Cammino Medio e Diametro}
 Sia $d(u, v)$ la lunghezza del \textbf{cammino minimo} (\textit{geodetico}) tra $u$ e $v$, calcolata tramite algoritmo Breadth-First Search (BFS) per grafi non pesati con complessità $\mathcal{O}(V + E)$ o algoritmo di Dijkstra per archi a peso positivo $\mathcal{O}(E + V \log V)$.
 \begin{itemize}
     \item \textbf{Diametro ($d_{\max}$):} la massima distanza geodetica tra qualsiasi coppia di vertici appartenenti alla medesima componente connessa:
-    \begin{equation}
+    \begin{equation*}
         d_{\max} = \max_{u, v \in V} d(u, v)
-    \end{equation}
+    \end{equation*}
     \item \textbf{Lunghezza Media del Cammino ($\langle d \rangle$):}
-    \begin{equation}
+    \begin{equation*}
         \langle d \rangle = \frac{1}{N(N-1)} \sum_{u \ne v \in V} d(u, v)
-    \end{equation}
+    \end{equation*}
 \end{itemize}
 
 \paragraph{Assortatività di Grado}
 L'\textbf{assortatività} misura la tendenza dei nodi a connettersi a nodi aventi grado simile (omofilia strutturale). Il coefficiente di assortatività per grado di Newman \cite{newman2003} corrisponde al coefficiente di correlazione lineare di Pearson tra i gradi agli estremi di ciascun arco:
-\begin{equation}
+\begin{equation*}
     r = \frac{\sum_{jk} jk (e_{jk} - q_j q_k)}{\sigma_q^2} \in [-1, +1]
-\end{equation}
+\end{equation*}
 \begin{itemize}
     \item $r > 0$ (\textbf{Rete Assortativa}): nodi ad alto grado tendono a legarsi con nodi ad alto grado (tipico delle reti sociali umane e co-autorie scientifiche).
     \item $r < 0$ (\textbf{Rete Disassortativa}): nodi ad alto grado si collegano prevalentemente a nodi periferici a basso grado (tipico delle reti tecnologiche, Internet router e reti proteiche/biologiche).
@@ -481,13 +424,13 @@ L'\textbf{assortatività} misura la tendenza dei nodi a connettersi a nodi avent
 
 \paragraph{Coefficiente di Clustering}
 Il \textbf{coefficiente di clustering locale} $C_i$ quantifica la propensione dei vicini del nodo $v_i$ a formare un sottografo completo (clique triangolare):
-\begin{equation}
+\begin{equation*}
     C_i = \frac{2 e_i}{k_i(k_i - 1)} = \frac{\sum_{j,k} A_{ij} A_{jk} A_{ki}}{k_i(k_i - 1)}
-\end{equation}
+\end{equation*}
 dove $e_i$ è il numero di archi esistenti tra i $k_i$ vicini di $v_i$. Il coefficiente globale di clustering medio della rete è:
-\begin{equation}
+\begin{equation*}
     \langle C \rangle = \frac{1}{N} \sum_{i=1}^N C_i
-\end{equation}
+\end{equation*}
 
 \begin{lstlisting}[language=Python, caption={Calcolo completo delle statistiche topologiche di rete.}]
 def network_summary(graph):
@@ -526,25 +469,12 @@ print(network_summary(G))
 
 Nelle reti reali la posizione strutturale di un nodo ne determina l'influenza, la vulnerabilità e la capacità di veicolare informazione \cite{barabasi2016}.
 
-\begin{definition}[Misure Cardine di Centralità]
-Si distinguono diverse formulazioni formali di centralità:
+Si distinguono tre misure principali di centralit\`a:
 \begin{itemize}
-    \item \textbf{Degree Centrality ($C_D$):} normalizza il grado locale rispetto al massimo teorico $N-1$:
-    \begin{equation}
-        C_D(v) = \frac{k_v}{N - 1}
-    \end{equation}
-    Identifica i connettori locali (\textit{hub}).
-    \item \textbf{Betweenness Centrality ($C_B$):} quantifica quante volte un vertice si interpone lungo i cammini minimi tra tutte le altre coppie di nodi:
-    \begin{equation}
-        C_B(v) = \sum_{s \ne v \ne t \in V} \frac{\sigma_{st}(v)}{\sigma_{st}}
-    \end{equation}
-    dove $\sigma_{st}$ è il conteggio totale dei geodetici tra $s$ e $t$, e $\sigma_{st}(v)$ è la frazione di essi che transita attraverso $v$. Viene calcolata efficientemente tramite l'\textbf{algoritmo di Brandes} \cite{brandes2001} con costo $\mathcal{O}(V \cdot E)$.
-    \item \textbf{Closeness Centrality ($C_C$):} reciproco della somma delle distanze verso tutti gli altri nodi:
-    \begin{equation}
-        C_C(v) = \frac{N - 1}{\sum_{u \ne v} d(v, u)}
-    \end{equation}
+    \item \textbf{Degree Centrality ($C_D$):} $C_D(v) = \frac{k_v}{N - 1}$, normalizza il grado rispetto al massimo $N-1$ per individuare i connettori locali (\textit{hub}).
+    \item \textbf{Betweenness Centrality ($C_B$):} $C_B(v) = \sum_{s \ne v \ne t \in V} \frac{\sigma_{st}(v)}{\sigma_{st}}$, misura quante volte il nodo si trova sui cammini minimi tra altre coppie di nodi (calcolata con l'algoritmo di Brandes \cite{brandes2001} in $\mathcal{O}(V \cdot E)$).
+    \item \textbf{Closeness Centrality ($C_C$):} $C_C(v) = \frac{N - 1}{\sum_{u \ne v} d(v, u)}$, misura quanto il nodo \`e vicino in media a tutti gli altri.
 \end{itemize}
-\end{definition}
 
 \paragraph{Confronto Critico: Nodi Hub vs Nodi Bridge}
 Un errore interpretativo comune consiste nell'ipotizzare che i nodi con il maggior grado (\textit{hub}) siano automaticamente i più critici per il flusso di rete. 
@@ -573,9 +503,9 @@ Il problema della \textbf{Community Discovery} (o partizionamento in comunità) 
 
 \paragraph{La Funzione di Modularità di Newman-Girvan}
 Per quantificare la qualità oggettiva di una partizione $\mathcal{C}$, Newman e Girvan definiscono la \textbf{Modularità} $Q \in [-0.5, 1]$ \cite{fortunato2010}:
-\begin{equation}
+\begin{equation*}
     Q = \frac{1}{2m} \sum_{i,j=1}^N \left[ A_{ij} - \frac{k_i k_j}{2m} \right] \delta(c_i, c_j)
-\end{equation}
+\end{equation*}
 dove $m = L$ è il numero di archi, $\frac{k_i k_j}{2m}$ è il valore atteso di archi tra $i$ e $j$ in un modello nullo stocastico (grafo configurazionale casuale con gli stessi gradi), $c_i$ denota la comunità di appartenenza del nodo $i$, e $\delta(a, b)$ è il delta di Kronecker ($\delta(a,b)=1$ se $a=b$, altrimenti $0$). Valori di $Q \ge 0.3$--$0.4$ attestano una marcata struttura modulare.
 
 \paragraph{Le Due Fasi dell'Algoritmo di Louvain}

@@ -43,9 +43,9 @@ from matrixprofile.discords import discords
 Le esercitazioni si sviluppano su tre scenari di dati a complessit\`a crescente:
 \begin{enumerate}
     \item \textbf{Sequenze Sintetiche Armoniche ($ts_1, ts_2$)}: due traiettorie continue di 200 campioni generate combinando una componente deterministica sinusoidale con rumore stocastico uniforme:
-    \begin{equation}
+    \begin{equation*}
     ts_1(t) = \sin\left(\frac{t}{20}\right) + \frac{\epsilon_1(t)}{2}, \qquad ts_2(t) = \sin\left(\frac{t}{20}\right) + \frac{\epsilon_2(t)}{2}, \quad \epsilon_i \sim \mathcal{U}(0, 1)
-    \end{equation}
+    \end{equation*}
     utilizzate per validare visivamente le trasformazioni elementari, il filtraggio e l'effetto dello scaling.
     
     \item \textbf{Dataset Internazionale AirPassengers}: serie storica mensile composta da $n = 144$ osservazioni (dal 1949 al 1960) del numero totale di passeggeri di linee aeree internazionali espresso in migliaia. Il segnale manifesta sia un pronunciato \textbf{trend lineare esponenziale crescente}, sia una forte \textbf{componente stagionale periodica annuale} ($T = 12$ mesi), costituendo il banco di prova ideale per la detrendizzazione, la Matrix Profile e il rilevamento di motivi e anomalie.
@@ -59,11 +59,9 @@ In \autoref{fig:ts-lab-pipeline-arch} viene schematizzata la pipeline globale de
 \centering
 \resizebox{\columnwidth}{!}{%
 \begin{tikzpicture}[
-    scale=0.88,
-    every node/.style={transform shape},
-    box/.style={rectangle, draw=navy!85, fill=codebackground, thick, rounded corners=3pt, minimum height=0.9cm, font=\small\bfseries, align=center},
-    stepbox/.style={rectangle, draw=darkgreen!85, fill=darkgreen!10, thick, rounded corners=3pt, minimum height=0.9cm, font=\small\bfseries, align=center},
-    taskbox/.style={rectangle, draw=crimson!85, fill=crimson!10, thick, rounded corners=3pt, minimum height=0.9cm, font=\small\bfseries, align=center},
+    box/.style={rectangle, draw=navy!85, fill=codebackground, thick, rounded corners=3pt, minimum height=1.0cm, inner sep=6pt, font=\small\bfseries, align=center},
+    stepbox/.style={rectangle, draw=darkgreen!85, fill=darkgreen!10, thick, rounded corners=3pt, minimum height=1.0cm, inner sep=6pt, font=\small\bfseries, align=center},
+    taskbox/.style={rectangle, draw=crimson!85, fill=crimson!10, thick, rounded corners=3pt, minimum height=1.0cm, inner sep=6pt, font=\small\bfseries, align=center},
     arrow/.style={->, >=Stealth, very thick, color=navy!80}
 ]
 
@@ -71,20 +69,20 @@ In \autoref{fig:ts-lab-pipeline-arch} viene schematizzata la pipeline globale de
 \node[box, minimum width=3.8cm] (raw) at (0, 4.0) {Serie Grezze\\(AirPassengers / CBF)};
 
 % Livello 2: Preprocessing
-\node[stepbox, minimum width=4.2cm] (prep) at (5.2, 4.0) {Preprocessing \& Scaling\\(\texttt{TimeSeriesScaler})};
+\node[stepbox, minimum width=4.2cm] (prep) at (5.8, 4.0) {Preprocessing \& Scaling\\(\texttt{TimeSeriesScaler})};
 
 % Livello 3: Due rami (Distanze/Rappresentazioni vs Matrix Profile)
-\node[stepbox, minimum width=4.5cm] (dist) at (11.0, 5.2) {Metriche \& Allineamento\\(DTW vincolata, CDM, PAA/SAX)};
-\node[stepbox, minimum width=4.5cm] (mp) at (11.0, 2.8) {Matrix Profile\\(\texttt{STOMP} con finestra $w$)};
+\node[stepbox, minimum width=5.6cm] (dist) at (13.8, 5.3) {Metriche \& Allineamento\\(DTW vincolata, CDM, PAA/SAX)};
+\node[stepbox, minimum width=5.6cm] (mp) at (13.8, 2.7) {Matrix Profile\\(\texttt{STOMP} con finestra $w$)};
 
 % Livello 4: Task downstream
-\node[taskbox, minimum width=4.8cm] (clust) at (11.0, 6.8) {Clustering di Serie\\(Shape-, Feature-, CDM-based)};
-\node[taskbox, minimum width=4.8cm] (motif) at (11.0, 1.2) {Motif Discovery \&\\Anomaly Detection (Discords)};
+\node[taskbox, minimum width=5.6cm] (clust) at (13.8, 7.1) {Clustering di Serie\\(Shape-, Feature-, CDM-based)};
+\node[taskbox, minimum width=5.6cm] (motif) at (13.8, 0.9) {Motif Discovery \&\\Anomaly Detection (Discords)};
 
 % Frecce di collegamento
 \draw[arrow] (raw) -- (prep);
-\draw[arrow] (prep.east) -- ++(0.8, 0) |- (dist.west);
-\draw[arrow] (prep.east) -- ++(0.8, 0) |- (mp.west);
+\draw[arrow] (prep.east) -- ++(0.7, 0) |- (dist.west);
+\draw[arrow] (prep.east) -- ++(0.7, 0) |- (mp.west);
 \draw[arrow] (dist.north) -- (clust.south);
 \draw[arrow] (mp.south) -- (motif.north);
 
@@ -454,7 +452,7 @@ Per la scoperta di motivi e anomalie viene impiegata la libreria Python ad alte 
 \subsection[Calcolo della Matrix Profile con Algoritmo STOMP]{Calcolo della Matrix Profile\\con Algoritmo STOMP}
 \label{subsec:ts-lab-stomp-computation}
 
-A differenza dell'algoritmo STAMP basato su permutazioni casuali (\autoref{subsec:ts-algo-stamp-complexity}), la libreria implementa \textbf{STOMP} (\textit{Scalable Time series Ordered Matrix Profile}), che sfrutta l'aggiornamento iterativo ordinato delle distanze riducendo la complessit\`a temporale da $\BigO{n^2 \log n}$ a un deterministico $\BigO{n^2}$:
+Per il calcolo pratico della Matrix Profile (\autoref{subsec:ts-algo-stamp-complexity}), la libreria \texttt{matrixprofile} implementa l'algoritmo \textbf{STOMP} (\textit{Scalable Time series Ordered Matrix Profile}), che sfrutta l'aggiornamento ordinato delle distanze calcolando la Matrix Profile esatta in tempo $\BigO{n^2}$:
 
 \begin{lstlisting}[language=Python, style=code]
 from matrixprofile import matrixProfile
@@ -472,12 +470,11 @@ w_quarter = 3
 mp_3, mpi_3 = matrixProfile.stomp(ts, w_quarter)
 \end{lstlisting}
 
-\begin{remark}[Confronto Funzionale tra le Finestre $w=12$ e $w=3$]
+Confrontando le due finestre:
 \begin{itemize}
     \item Con finestra annuale $w = 12$, il profilo $P$ evidenzia valli ampie e regolari in corrispondenza del ripetersi dei cicli di vacanza estiva (luglio--agosto);
     \item Con finestra trimestrale $w = 3$, il profilo cattura micro-variazioni stagionali locali (es. picco pasquale o flessione autunnale), producendo un segnale $P$ a maggiore frequenza di campionamento.
 \end{itemize}
-\end{remark}
 
 \FloatBarrier
 \subsubsection{Estrazione dei Motifs Principali}
@@ -570,10 +567,9 @@ In \autoref{tab:ts-lab-libraries-comparison} si sintetizza il confronto operativ
 }
 \end{table}
 
-\begin{remark}[Linee Guida per la Scelta della Tecnica di Mining]
+\textbf{Linee guida pratiche per la scelta della tecnica:}
 \begin{enumerate}
     \item Nel \textbf{clustering di sequenze a lunghezza moderata sfasate temporalmente}: impiegare \texttt{TimeSeriesKMeans(metric="dtw")} con centroide DBA di \texttt{tslearn}.
     \item Nelle serie estese per la \textbf{ricerca di pattern o guasti}: applicare \texttt{matrixprofile.stomp} ed estrarre motifs e discords con opportuna zona di esclusione ($w/2$).
     \item Con \textbf{alta dimensionalit\`a e forte rumore}: adottare la discretizzazione 1D-SAX (\texttt{OneD\_SAX}) per comprimere il segnale preservando le pendenze locali.
 \end{enumerate}
-\end{remark}

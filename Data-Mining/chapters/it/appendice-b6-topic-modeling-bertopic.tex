@@ -115,45 +115,23 @@ print(f"Dimensioni matrice di embedding densa: {embeddings.shape}")
 \label{sec:lab-umap-reduction}
 
 \FloatBarrier
-\subsubsection{Motivazioni Teoriche: Perché la PCA è Inadeguata}
+\subsubsection{Motivazioni: Perché la PCA Non Basta}
 \label{subsec:lab-why-umap}
 
-L'applicazione diretta di algoritmi di clustering densitometrico su vettori a 384 dimensioni incorre nel fenomeno della \textbf{maledizione della dimensionalità} (\textit{curse of dimensionality}): all'aumentare della dimensionalità dello spazio, la differenza tra la distanza dal vicino più prossimo e la distanza dal punto più lontano decade asintoticamente a zero ($\lim_{d \to \infty} \frac{d_{\max} - d_{\min}}{d_{\min}} = 0$). Lo spazio euclideo diviene uniformemente vuoto, rendendo impossibile identificare valli di densità significativa.
-
-L'impiego della \textbf{PCA} (Principal Component Analysis) non risulta idoneo in quanto opera una mera proiezione lineare ortogonale sulle direzioni di massima varianza globale: se i topic testuali risiedono su varietà (\textit{manifold}) curvilinee o non-lineari, la PCA sovrappone i manifold collassando cluster distinti.
+Applicare un clustering basato su densità direttamente su vettori a 384 dimensioni è inefficace a causa della \textbf{maledizione della dimensionalità} (già vista nel Capitolo~\ref{chap:dm-data-preparation-cleaning}): in spazi così grandi le distanze tra punti tendono ad appiattirsi e diventa difficile distinguere regioni dense da regioni vuote. Inoltre, la \textbf{PCA} esegue solo una proiezione lineare e rischia di sovrapporre topic che si distribuiscono lungo superfici non lineari.
 
 \FloatBarrier
-\subsubsection{L'Algoritmo UMAP: Fondamenti Topologici}
+\subsubsection{Come Funziona UMAP e Iperparametri Principali}
 \label{subsec:lab-umap-algorithm}
 
-L'algoritmo \textbf{UMAP} (\textit{Uniform Manifold Approximation and Projection}), sviluppato da McInnes et al. (2018) \cite{mcinnes2018}, preserva sia le strutture locali sia quelle mesoscopiche attraverso un framework teorico basato sulla geometria riemanniana e la topologia algebrica:
-\begin{enumerate}
-    \item \textbf{Costruzione del Grafo di Vicinato Sfumato (Fuzzy Simplicial Set):} per ciascun punto $\mathbf{x}_i$, si identificano i suoi $k$ vicini più prossimi $N_k(i)$ nello spazio ad alta dimensionalità mediante la metrica del coseno. La forza di connessione diretta tra $\mathbf{x}_i$ e $\mathbf{x}_j$ è ponderata da:
-    \begin{equation}
-        p_{j|i} = \exp\left( - \frac{\max(0, d(\mathbf{x}_i, \mathbf{x}_j) - \rho_i)}{\sigma_i} \right)
-    \end{equation}
-    dove $\rho_i$ è la distanza dal primo vicino più prossimo (garantendo che ogni punto sia localmente connesso ad almeno un vicino con probabilità $1$), e $\sigma_i$ è un parametro di scala locale calcolato affinché $\sum_{j} p_{j|i} = \log_2(k)$.
-    \item \textbf{Simmetrizzazione via Unione Sfocata:} la matrice di adiacenza del grafo ad alta dimensione è resa simmetrica calcolando:
-    \begin{equation}
-        p_{ij} = p_{i|j} + p_{j|i} - p_{i|j} \cdot p_{j|i}
-    \end{equation}
-    \item \textbf{Rappresentazione a Bassa Dimensionalità:} nello spazio proiettato $\mathbb{R}^q$ (con coordinate $\mathbf{z}_i$), la probabilità di connessione è modellata da una curva t-Student generalizzata:
-    \begin{equation}
-        q_{ij} = \left( 1 + a \|\mathbf{z}_i - \mathbf{z}_j\|_2^{2b} \right)^{-1}
-    \end{equation}
-    dove i coefficienti $a$ e $b$ sono calibrati in base al parametro di compattazione desiderato (\texttt{min\_dist}).
-    \item \textbf{Ottimizzazione per Entropia Incrociata Sfocata:} le coordinate $\mathbf{z}_i$ vengono regolate tramite Stochastic Gradient Descent (SGD) minimizzando la divergenza di cross-entropia:
-    \begin{equation}
-        \mathcal{L}_{\text{UMAP}} = \sum_{i \ne j} \left[ p_{ij} \log\left( \frac{p_{ij}}{q_{ij}} \right) + (1 - p_{ij}) \log\left( \frac{1 - p_{ij}}{1 - q_{ij}} \right) \right]
-    \end{equation}
-\end{enumerate}
+L'algoritmo \textbf{UMAP} (\textit{Uniform Manifold Approximation and Projection}) \cite{mcinnes2018} riduce la dimensionalità in modo non lineare preservando sia i vicinati locali sia la struttura globale dei dati: costruisce un grafo pesato dei vicini più prossimi nello spazio originale (usando la distanza del coseno) e poi ottimizza la disposizione dei punti nello spazio ridotto affinché le relazioni di vicinanza restino il più possibile fedeli.
 
-\paragraph{Iperparametri Operativi in BERTopic}
+In pratica, il comportamento di UMAP in BERTopic si controlla tramite quattro parametri chiave:
 \begin{itemize}
-    \item \texttt{n\_neighbors} ($15$): bilancia attenzione locale vs globale. Valori bassi privilegiano micro-topic compatti; valori alti preservano l'ordinamento tra macro-categorie.
-    \item \texttt{n\_components} ($5$ per clustering, $2$ per visualizzazione): proiettare a 5 dimensioni evita la perdita eccessiva di informazioni topologiche consentendo a HDBSCAN di operare in modo ottimale.
-    \item \texttt{min\_dist} ($0.0$ o $0.1$): controlla quanto densamente i punti simili possono essere raggruppati. Nel clustering si usa tipicamente $0.0$ per consentire a cluster densi di condensarsi.
-    \item \texttt{metric} (\texttt{"cosine"}): rispecchia la natura semantica degli embedding testuali.
+    \item \texttt{n\_neighbors} ($15$): bilancia attenzione locale e globale; valori bassi producono micro-topic compatti, valori alti preservano meglio la struttura tra macro-argomenti.
+    \item \texttt{n\_components} ($5$ per clustering, $2$ per visualizzazione): proiettare a $5$ dimensioni riduce il rumore senza perdere troppa informazione geometrica per HDBSCAN.
+    \item \texttt{min\_dist} ($0.0$ o $0.1$): controlla quanto i punti simili possono addensarsi; per il clustering si usa $0.0$ per compattare bene i gruppi.
+    \item \texttt{metric} (\texttt{"cosine"}): misura la similarità angolare tra gli embedding testuali.
 \end{itemize}
 
 \begin{lstlisting}[language=Python, caption={Riduzione della dimensionalità con UMAP su vettori di embedding.}]
@@ -198,32 +176,42 @@ Il clustering dei documenti proiettati richiede proprietà algoritmiche specific
 \FloatBarrier
 \begin{figure}[H]
 \centering
+\resizebox{\columnwidth}{!}{%
 \begin{tikzpicture}[
-    scale=0.95,
-    box/.style={draw, thick, rounded corners=3pt, align=center, font=\small, inner sep=5pt}
+    title/.style={align=center, font=\small}
 ]
-    % DBSCAN rigido
-    \node (db_title) at (2.5, 4.5) {\textbf{DBSCAN: Soglia Globale Unica $\varepsilon$}};
-    \draw [thick, navy, dashed] (0.5, 1) rectangle (4.5, 4);
-    \draw [thick, fill=navy!20] (1.5, 3) circle (0.5);
-    \node at (1.5, 3) {\footnotesize Cluster};
-    \draw [thick, fill=navy!5] (3.2, 2.2) circle (0.9);
-    \node at (3.2, 2.2) {\footnotesize Sotto-soglia:};
-    \node at (3.2, 1.7) {\footnotesize \textbf{Rumore}};
-    \node [below, font=\footnotesize, align=center] at (2.5, 0.8) {I cluster a densità variabile\\vengono scartati come rumore.};
+    % DBSCAN rigido (sinistra: x in [0.2, 4.6], centro 2.4)
+    \node[title] (db_title) at (2.4, 4.75) {\textbf{DBSCAN:}\\Soglia Globale Unica $\varepsilon$};
+    \draw[thick, navy, dashed, rounded corners=3pt] (0.2, 1.0) rectangle (4.6, 4.1);
+    \draw[thick, navy, fill=navy!20] (1.45, 2.95) circle (0.65);
+    \node[font=\scriptsize\bfseries, text=navy] at (1.45, 2.95) {Cluster};
+    \draw[thick, navy!70, fill=navy!5] (3.35, 2.15) circle (0.95);
+    \node[font=\scriptsize, align=center, text=darkgray] at (3.35, 2.15) {Sotto-soglia:\\\textbf{Rumore}};
+    \node[below, font=\footnotesize, align=center] at (2.4, 0.85) {I cluster a densità variabile\\vengono scartati come rumore.};
 
-    % HDBSCAN flessibile
-    \node (hdb_title) at (8.5, 4.5) {\textbf{HDBSCAN: Gerarchia Condensata $\lambda = 1/\varepsilon$}};
-    \draw [thick, darkgreen] (6.5, 1) rectangle (10.5, 4);
-    % Albero stilizzato
-    \draw [ultra thick, darkgreen] (8.5, 3.8) -- (8.5, 3.2);
-    \draw [thick, darkgreen] (8.5, 3.2) -- (7.5, 2.2);
-    \draw [thick, darkgreen] (8.5, 3.2) -- (9.5, 2.2);
-    \draw [thick, fill=darkgreen!30] (7.5, 2.2) circle (0.35) node {\footnotesize $C_1$};
-    \draw [thick, fill=darkgreen!30] (9.5, 2.2) circle (0.35) node {\footnotesize $C_2$};
-    \node at (10.1, 1.4) [crimson, font=\footnotesize] {Noise ($-1$)};
-    \node [below, font=\footnotesize, align=center] at (8.5, 0.8) {Estrae cluster a densità differenti\\massimizzando la stabilità (\textit{EoM}).};
-\end{tikzpicture}
+    % HDBSCAN flessibile (destra: x in [6.0, 11.2], centro 8.6)
+    \node[title] (hdb_title) at (8.6, 4.75) {\textbf{HDBSCAN:}\\Gerarchia Condensata $\lambda = 1/\varepsilon$};
+    \draw[thick, darkgreen, rounded corners=3pt] (6.0, 1.0) rectangle (11.2, 4.1);
+
+    % Asse verticale di densità lambda
+    \draw[->, >=stealth, line width=0.8pt, gray] (6.45, 3.85) -- (6.45, 1.42);
+    \node[font=\scriptsize\bfseries, text=gray] at (6.45, 1.22) {$\lambda$};
+
+    % Albero condensato con persistenza verticale
+    \draw[line width=2.4pt, darkgreen!80] (8.6, 3.85) -- (8.6, 3.25);
+    \draw[line width=1.6pt, darkgreen] (8.6, 3.25) -- (7.6, 2.95) -- (7.6, 1.75);
+    \draw[line width=1.6pt, darkgreen] (8.6, 3.25) -- (9.5, 2.95) -- (9.5, 2.25);
+    % Ramo di rumore che si stacca prima
+    \draw[dashed, crimson, line width=0.9pt] (9.5, 2.75) -- (10.3, 2.0);
+    \node[crimson, font=\scriptsize\bfseries] at (10.3, 1.75) {Noise ($-1$)};
+
+    % Cluster estratti (EoM)
+    \draw[thick, darkgreen, fill=darkgreen!25] (7.6, 1.75) circle (0.36) node[font=\scriptsize\bfseries] {$C_1$};
+    \draw[thick, darkgreen, fill=darkgreen!25] (9.5, 2.25) circle (0.36) node[font=\scriptsize\bfseries] {$C_2$};
+
+    \node[below, font=\footnotesize, align=center] at (8.6, 0.85) {Estrae cluster a densità differenti\\massimizzando la stabilità (\textit{EoM}).};
+\end{tikzpicture}%
+}
 \caption{Confronto concettuale tra DBSCAN (soglia globale $\varepsilon$ rigida) e HDBSCAN (albero condensato su scala $\lambda = 1/\varepsilon$ con selezione della partizione ottimale).}
 \label{fig:dbscan-vs-hdbscan}
 \end{figure}
@@ -235,20 +223,20 @@ Il clustering dei documenti proiettati richiede proprietà algoritmiche specific
 L'algoritmo \textbf{HDBSCAN} (\textit{Hierarchical DBSCAN}) \cite{campello2015} risolve il problema operando su tutte le scale di densità contemporaneamente:
 \begin{enumerate}
     \item \textbf{Distanza Core ($d_{\text{core}}$):} per ogni punto $x$, si calcola la distanza dal suo $k$-esimo vicino più prossimo ($k = \texttt{min\_samples}$):
-    \begin{equation}
+    \begin{equation*}
         d_{\text{core}}(x) = d(x, N_{\texttt{min\_samples}}(x))
-    \end{equation}
+    \end{equation*}
     Punti situati in regioni dense presenteranno distanze core ridotte; punti periferici avranno valori elevati.
     \item \textbf{Distanza di Mutua Raggiungibilità (Mutual Reachability Distance):}
-    \begin{equation}
+    \begin{equation*}
         d_{\text{mreach}-k}(a, b) = \max\big( d_{\text{core}}(a),\, d_{\text{core}}(b),\, d(a, b) \big)
-    \end{equation}
+    \end{equation*}
     Tale metrica allontana artificialmente i punti collocati in zone a bassa densità, evitando la formazione di ponti spuri tra ammassi distinti.
     \item \textbf{Albero di Copertura Minimo (MST):} si costruisce il Minimum Spanning Tree sul grafo completo pesato dalle distanze di mutua raggiungibilità.
     \item \textbf{Gerarchia Condensata ed Estrazione dei Cluster per Stabilità:} ordinando gli archi in ordine decrescente di densità $\lambda = \frac{1}{\varepsilon}$, l'albero gerarchico viene condensato scartando i rami che perdono meno di \texttt{min\_cluster\_size} elementi (considerati semplice distacco di punti periferici). Per ogni cluster candidato $C$, si misura la sua stabilità integrando la durata di vita dei suoi membri:
-    \begin{equation}
+    \begin{equation*}
         S(C) = \sum_{x \in C} \big( \lambda_{\text{death}}(x) - \lambda_{\text{birth}}(C) \big)
-    \end{equation}
+    \end{equation*}
     Vengono infine selezionati i cluster che massimizzano la somma delle stabilità (\textit{Excess of Mass}, EoM) senza generare sovrapposizioni.
 \end{enumerate}
 
@@ -282,9 +270,9 @@ print(f"Documenti rumore (-1): {noise_ratio * 100:.2f}%")
 \label{subsec:lab-ctfidf-formulation}
 
 L'output del clustering HDBSCAN associa ciascun documento a un identificativo numerico di cluster $c \in \{0, 1, \dots, K-1\}$. Per trasformare tali partizioni in topic interpretabili per l'utente umano, BERTopic aggrega tutti i documenti appartenenti al medesimo cluster $c$ in un unico testo composito (\textbf{mega-documento}):
-\begin{equation}
+\begin{equation*}
     \mathcal{D}_c = \bigcup_{d \in C_c} d
-\end{equation}
+\end{equation*}
 
 Tuttavia, calcolare la semplice frequenza delle parole all'interno del mega-documento favorirebbe esclusivamente termini generici o verbi ausiliari frequenti nell'intera lingua. Al contempo, il TF-IDF convenzionale calcola l'IDF a livello di singolo documento, penalizzando vocaboli che compaiono in tutti i documenti di un topic compatto.
 
@@ -293,18 +281,17 @@ Tuttavia, calcolare la semplice frequenza delle parole all'interno del mega-docu
 \label{subsec:lab-ctfidf-math}
 
 Grootendorst (2022) \cite{grootendorst2022} introduce la metrica \textbf{Class-based TF-IDF} (c-TF-IDF):
-\begin{equation}
+\begin{equation*}
     W_{t, c} = \text{tf}_{t, c} \times \log\left( 1 + \frac{A}{f_t} \right)
-    \label{eq:ctfidf}
-\end{equation}
+\end{equation*}
 dove:
 \begin{itemize}
     \item $\text{tf}_{t, c}$ è la frequenza assoluta del termine $t$ all'interno della classe/cluster $c$.
     \item $f_t = \sum_{c=1}^K \text{tf}_{t, c}$ è la frequenza complessiva del termine $t$ sommata attraverso tutti i $K$ cluster dell'intero corpus.
     \item $A$ è il numero medio di parole per classe:
-    \begin{equation}
+    \begin{equation*}
         A = \frac{\sum_{c=1}^K \sum_{t} \text{tf}_{t, c}}{K}
-    \end{equation}
+    \end{equation*}
 \end{itemize}
 Il termine logaritmico funge da penalità inversa: se una parola compare massicciamente in tutti i topic (es. \textit{``people''}, \textit{``time''}), $f_t \approx K \cdot \text{tf}_{t, c}$, il rapporto $\frac{A}{f_t}$ decade e il peso si annulla. Se invece il termine compare quasi esclusivamente nel cluster $c$ (es. \textit{``orbit''}, \textit{``spacecraft''} nel topic aerospaziale), $f_t \approx \text{tf}_{t, c}$, conferendogli un punteggio discriminante massimo.
 
@@ -397,9 +384,9 @@ fig_hier = topic_model.visualize_hierarchy()
 \label{subsec:lab-topic-reduction}
 
 Quando HDBSCAN individua un numero eccessivo di micro-cluster iperspecifici, è possibile comprimere la soluzione forzando la fusione dei topic più vicini mediante il metodo \texttt{reduce\_topics()}:
-\begin{equation}
+\begin{equation*}
     \text{topic\_model.reduce\_topics(docs, nr\_topics=10)}
-\end{equation}
+\end{equation*}
 L'algoritmo calcola la matrice di similarità del coseno tra le rappresentazioni c-TF-IDF dei topic e fonde iterativamente le due classi a massima affinità, ricalcolando il c-TF-IDF del mega-documento unificato finché non viene raggiunto il numero desiderato di cluster.
 
 \FloatBarrier
