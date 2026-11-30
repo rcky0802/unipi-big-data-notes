@@ -45,6 +45,7 @@ latexmk -c
 - **Capitolo 7:** Codifica di Interi (*Integer Coding*) e Codici Compatti: Elias, Rice, PForDelta e VByte (`07-codifica-interi-codici-compatti-elias-rice-pfordelta-vbyte`)
 - **Capitolo 8:** Variante LZSS e Codifica Interpolativa (*Interpolative Coding*) (`08-lzss-interpolative-coding`)
 - **Capitolo 9:** Codifica di Elias-Fano e Strutture Quasi-Succinte (`09-codifica-elias-fano-quasi-succinct`)
+- **Capitolo 10:** Hashing Universale e *The Power of $d$ Choices* (`10-hashing-universale-e-power-of-d-choices`)
 - **Appendice A:** Esercizi Svolti su Compressori Lempel-Ziv (LZ77, LZ78, LZW) e Codifica di Interi (Delta, PForDelta, Rice) (`appendice-esercizi-svolti-lz-integer-coding`)
 
 ```text

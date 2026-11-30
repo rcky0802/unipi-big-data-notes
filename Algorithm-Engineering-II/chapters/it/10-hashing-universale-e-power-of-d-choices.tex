@@ -1,0 +1,354 @@
+\chapter{Hashing Universale e \textit{The Power of $d$ Choices}}
+\label{ch:hashing-universale-d-choices}
+
+\section{Introduzione all'Hashing e al Simple Uniform Hashing}
+\label{sec:intro-hashing-suh}
+
+Nel contesto della memorizzazione e del recupero efficiente delle informazioni, una \textbf{funzione hash} $h$ \`e una funzione che mappa le chiavi appartenenti a un insieme universo $U$ negli indici di una tabella di dimensione $m$:
+\begin{equation}
+  h : U \to \{0, 1, \dots, m-1\}
+\end{equation}
+Per semplicit\`a di notazione, l'insieme degli indici $\{0, 1, \dots, m-1\}$ viene spesso indicato in forma compatta come $[m]$.
+
+L'ipotesi teorica ideale su cui si fonda l'analisi classica delle tabelle hash \`e il cosiddetto \textbf{Simple Uniform Hashing} (hashing uniforme semplice).
+
+\begin{definition}[Simple Uniform Hashing]
+\label{def:simple-uniform-hashing}
+Una funzione hash $h : U \to [m]$ soddisfa l'ipotesi di \textit{Simple Uniform Hashing} se ogni chiave $k \in U$ ha esattamente la stessa probabilit\`a di essere mappata in ciascuna delle $m$ posizioni della tabella, indipendentemente dalle altre chiavi:
+\begin{equation}
+  \forall i \in [m], \qquad \mathbb{P}(h(k) = i) = \frac{1}{m}
+\end{equation}
+\end{definition}
+
+In altre parole, sotto tale assunzione la funzione $h$ distribuisce le chiavi dell'universo in modo perfettamente uniforme su tutti gli slot disponibili.
+
+\FloatBarrier
+\section{Hashing with Chaining}
+\label{sec:hashing-with-chaining}
+
+Quando si desidera memorizzare un dizionario di chiavi $D \subseteq U$ (composto da $|D| = n$ elementi) all'interno di una tabella hash $T$ di dimensione $m$, possono verificarsi delle \textbf{collisioni}, ossia chiavi distinte a cui viene assegnato lo stesso indice. La tecnica dell'\textbf{Hashing with Chaining} (hashing con concatenamento) risolve questo problema associando a ciascuna cella della tabella una lista concatenata.
+
+Dal punto di vista strutturale, la tabella hash $T$ \`e un array di $m$ celle indicizzate da $0$ a $m-1$. Ogni cella $T[i]$ contiene un puntatore alla testa della lista concatenata che raccoglie tutte le chiavi $k \in D$ tali che $h(k) = i$. Come illustrato nella \autoref{fig:hashing-chaining}, la cella $T[0]$ punta al primo nodo contenente la chiave $k_1$, il quale a sua volta punta al nodo contenente $k_2$ (terminato dal puntatore nullo), mentre una cella intermedia punta a una catena formata dai nodi $k_3 \to k_4 \to k_5$.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.92\columnwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.8cm,
+  cell/.style={draw=navy, thick, minimum width=1.1cm, minimum height=0.75cm, fill=codebackground, font=\small},
+  listnode/.style={draw=darkgreen, thick, rounded corners=3pt, minimum width=1.1cm, minimum height=0.65cm, fill=darkgreen!10, font=\small},
+  nullnode/.style={font=\scriptsize\ttfamily, text=crimson},
+  ptr/.style={->, >=Stealth, thick, navy}
+]
+  % Tabella T
+  \node[above=0.15cm, font=\bfseries\small, text=navy] at (0, 2.25) {Tabella $T$};
+  \node[cell] (T0) at (0, 1.8) {$T[0]$};
+  \node[cell] (T1) at (0, 1.05) {$T[1]$};
+  \node[cell] (Td1) at (0, 0.3) {$\vdots$};
+  \node[cell] (Ti) at (0, -0.45) {$T[i]$};
+  \node[cell] (Tm) at (0, -1.2) {$T[m-1]$};
+
+  % Catena T[0]: k1 -> k2 -> NULL
+  \node[listnode, right=1.1cm of T0] (k1) {$k_1$};
+  \node[listnode, right=0.8cm of k1] (k2) {$k_2$};
+  \node[nullnode, right=0.6cm of k2] (null0) {NULL};
+  \draw[ptr] (T0.east) -- (k1.west);
+  \draw[ptr] (k1.east) -- (k2.west);
+  \draw[ptr] (k2.east) -- (null0.west);
+
+  % T[1] vuota
+  \node[nullnode, right=0.8cm of T1] (null1) {NULL};
+  \draw[ptr] (T1.east) -- (null1.west);
+
+  % Catena T[i]: k3 -> k4 -> k5 -> NULL
+  \node[listnode, right=1.1cm of Ti] (k3) {$k_3$};
+  \node[listnode, right=0.8cm of k3] (k4) {$k_4$};
+  \node[listnode, right=0.8cm of k4] (k5) {$k_5$};
+  \node[nullnode, right=0.6cm of k5] (nulli) {NULL};
+  \draw[ptr] (Ti.east) -- (k3.west);
+  \draw[ptr] (k3.east) -- (k4.west);
+  \draw[ptr] (k4.east) -- (k5.west);
+  \draw[ptr] (k5.east) -- (nulli.west);
+
+  % T[m-1] vuota
+  \node[nullnode, right=0.8cm of Tm] (nullm) {NULL};
+  \draw[ptr] (Tm.east) -- (nullm.west);
+\end{tikzpicture}%
+}
+\caption{Rappresentazione schematica di una tabella hash $T$ con risoluzione delle collisioni tramite concatenamento (\textit{Hashing with Chaining}).}
+\label{fig:hashing-chaining}
+\end{figure}
+
+Sotto l'ipotesi di \textit{Simple Uniform Hashing}, ciascuna delle $n$ chiavi del dizionario $D$ cade in una determinata cella $T[i]$ con probabilit\`a $\frac{1}{m}$. Di conseguenza, la lunghezza attesa di una generica lista concatenata nella tabella \`e data da:
+\begin{equation}
+  \mathbb{E}[\text{lunghezza lista}] = \frac{1}{m} \cdot n = \frac{n}{m} = \alpha
+\end{equation}
+Il rapporto $\alpha = \frac{n}{m}$ prende il nome di \textbf{fattore di carico} (\textit{load factor}) e misura il numero medio di chiavi memorizzate per ciascuna cella della tabella.
+
+Questa grandezza determina direttamente le prestazioni delle operazioni di ricerca. Per cercare una chiave occorre infatti calcolare l'indice tramite la funzione hash (operazione di costo costante pari a $1$) e scorrere gli elementi presenti nella lista corrispondente. Il tempo atteso di ricerca risulta dunque:
+\begin{equation}
+  \mathbb{E}[\text{tempo di ricerca}] = 1 + \frac{n}{m} = \BigO{1 + \alpha}
+\end{equation}
+
+Per quanto riguarda l'occupazione di memoria (\textit{space}), la struttura richiede:
+\begin{itemize}
+  \item $m$ puntatori per allocare la tabella hash $T$ di base (le teste delle $m$ liste);
+  \item $n \text{ chiavi} + m \text{ puntatori}$ considerando complessivamente le $n$ chiavi effettivamente memorizzate nel dizionario insieme agli $m$ puntatori dell'array della tabella (oltre ai puntatori interni ai nodi delle liste).
+\end{itemize}
+
+\FloatBarrier
+\section{Impossibilit\`a Computazionale dell'Hashing Uniforme Ideale}
+\label{sec:impossibilita-hashing-ideale}
+
+Sebbene il \textit{Simple Uniform Hashing} offra garanzie teoriche ottimali, realizzare una funzione hash autenticamente uniforme su tutto l'universo $U$ \`e \textbf{computazionalmente impossibile}.
+
+Per comprenderne il motivo, immaginiamo di voler costruire una generica funzione $h : U \to \{0, 1, \dots, m-1\}$. Per la prima chiave $k_1 \in U$ possiamo scegliere uno qualsiasi degli $m$ valori di uscita $\{0, 1, \dots, m-1\}$; allo stesso modo, per la seconda chiave $k_2 \in U$ abbiamo ancora $m$ scelte possibili, e cos\`i via fino all'ultima chiave $k_{|U|} \in U$. Il numero totale di combinazioni, che coincide con il numero di possibili funzioni hash distinte definibili da $U$ a $[m]$, \`e quindi:
+\begin{equation}
+  \# \text{ funzioni hash} = m^{|U|}
+\end{equation}
+
+Per poter identificare e rappresentare in memoria una qualsiasi funzione scelta da questo insieme astronomico, il numero minimo di bit necessari \`e dell'ordine del logaritmo in base $2$ della cardinalit\`a dell'insieme delle funzioni:
+\begin{equation}
+  \Omega\!\left(\log_2 m^{|U|}\right) = \Omega(|U| \log_2 m) \text{ bit}
+\end{equation}
+
+\begin{example}[Chiavi a $64$ bit]
+\label{ex:impossibilita-64bit}
+Considerando un caso concreto, se le chiavi sono interi a $64$ bit, la dimensione dell'universo \`e $|U| = 2^{64}$. Memorizzare la descrizione di una funzione hash arbitraria su tale universo richiederebbe un numero di bit proporzionale a $2^{64} \log_2 m$, una quantit\`a del tutto intrattabile per qualsiasi calcolatore.
+\end{example}
+
+\FloatBarrier
+\section{Universal Hashing}
+\label{sec:universal-hashing}
+
+Per aggirare l'impossibilit\`a di utilizzare una singola funzione perfettamente uniforme senza memorizzare tabelle gigantesche, si ricorre all'\textbf{Universal Hashing} (hashing universale), introdotto da Carter e Wegman \cite{carter1979universal}: anzich\'e fissare a priori una singola funzione hash, si definisce un'intera famiglia (o classe) $\mathcal{H}$ di funzioni hash e se ne estrae una a caso al momento dell'esecuzione.
+
+\begin{definition}[Famiglia Universale di Funzioni Hash]
+\label{def:famiglia-universale}
+Una classe di funzioni hash $\mathcal{H} = \{ h : U \to [m] \}$ si dice \textbf{universale} se e solo se, per ogni coppia di chiavi distinte $x, y \in U$ (con $x \neq y$), il numero di funzioni appartenenti ad $\mathcal{H}$ che fanno collidere $x$ e $y$ \`e al pi\`u pari a $\frac{|\mathcal{H}|}{m}$:
+\begin{equation}
+  \forall x, y \in U, \; x \neq y : \qquad \left|\{ h \in \mathcal{H} : h(x) = h(y) \}\right| \le \frac{|\mathcal{H}|}{m}
+\end{equation}
+\end{definition}
+
+Visivamente, come mostrato nella \autoref{fig:universal-hashing-partition}, possiamo immaginare l'intera famiglia $\mathcal{H}$ come un rettangolo suddiviso orizzontalmente in due regioni rispetto a due fissate chiavi distinte $x$ e $y$:
+\begin{itemize}
+  \item La fascia superiore, che copre almeno una frazione pari a $\frac{m-1}{m}$ dell'area totale, contiene tutte le funzioni (come $h_1, h_2, \dots$) per cui \textbf{non si verifica collisione}, ovvero $h(x) \neq h(y)$;
+  \item La fascia inferiore, la cui area \`e al pi\`u una frazione $\frac{1}{m}$ del totale, raggruppa le sole funzioni per cui si verifica una \textbf{collisione}, ossia $h(x) = h(y)$.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.78\columnwidth}{!}{%
+\begin{tikzpicture}
+  % Fascia superiore (no collision)
+  \draw[thick, draw=darkgreen, fill=darkgreen!12, rounded corners=2pt] (0,1.2) rectangle (6,4.2);
+  \node[font=\bfseries\small, text=darkgreen] at (3, 3.3) {Nessuna collisione: $h(x) \neq h(y)$};
+  \node[font=\small, text=navy] at (3, 2.3) {$h_1, \; h_2, \; \dots$};
+
+  % Fascia inferiore (collision)
+  \draw[thick, draw=crimson, fill=crimson!12, rounded corners=2pt] (0,0) rectangle (6,1.2);
+  \node[font=\bfseries\small, text=crimson] at (3, 0.6) {Collisione: $h(x) = h(y)$};
+
+  % Bordo esterno famiglia H
+  \draw[very thick, navy, rounded corners=2pt] (0,0) rectangle (6,4.2);
+  \node[above=0.15cm, font=\bfseries, text=navy] at (3,4.2) {Famiglia Universale $\mathcal{H}$ (fissati $x \neq y$)};
+
+  % Parentesi laterali proporzioni
+  \draw[thick, decoration={brace, raise=6pt}, decorate, darkgreen] (6,4.2) -- (6,1.2)
+    node[midway, right=10pt, font=\small, text=darkgreen] {$\ge \dfrac{m-1}{m}|\mathcal{H}|$};
+  \draw[thick, decoration={brace, raise=6pt}, decorate, crimson] (6,1.2) -- (6,0)
+    node[midway, right=10pt, font=\small, text=crimson] {$\le \dfrac{1}{m}|\mathcal{H}|$};
+\end{tikzpicture}%
+}
+\caption{Partizione della famiglia universale $\mathcal{H}$ rispetto a una coppia fissata di chiavi distinte $x \neq y$.}
+\label{fig:universal-hashing-partition}
+\end{figure}
+
+\FloatBarrier
+\subsection{Costruzione e Dimostrazione di una Famiglia Universale}
+\label{subsec:costruzione-dimostrazione-universale}
+
+\`E possibile costruire esplicitamente una famiglia universale compatta sfruttando l'aritmetica modulare e la decomposizione in bit. Supponiamo che la dimensione $m$ della tabella sia un \textbf{numero primo}. Sia il parametro $a$ sia una generica chiave $k \in U$ sono stringhe lunghe $\log_2 |U|$ bit. Suddividiamo ciascuna di queste stringhe in $r$ blocchi, ognuno dei quali \`e composto da $\log_2 m$ bit:
+\begin{equation}
+  a = (a_0, a_1, \dots, a_{r-1}), \qquad k = (k_0, k_1, \dots, k_{r-1})
+\end{equation}
+A ogni parametro $a$ (con $0 < a \le |U|$, escludendo quindi il vettore nullo) si associa la funzione $h_a$ definita dal prodotto scalare modulo $m$ tra i blocchi di $a$ e i blocchi di $k$:
+\begin{equation}
+  \mathcal{H} = \{ h_a(k) : 0 < a \le |U| \}, \qquad h_a(k) = \sum_{i=0}^{r-1} a_i \cdot k_i \bmod m
+\end{equation}
+
+\begin{theorem}[Universalit\`a della famiglia basata sul prodotto scalare]
+\label{thm:universalita-prodotto-scalare}
+Per ogni dimensione prima $m \ge 1$, la famiglia $\mathcal{H} = \{ h_a(k) : 0 < a \le |U| \}$ definita da $h_a(k) = \sum_{i=0}^{r-1} a_i \cdot k_i \bmod m$ \`e una famiglia universale di funzioni hash.
+\end{theorem}
+
+\begin{proof}
+Poich\'e il vettore composto da tutti zeri \`e escluso dall'intervallo dei valori ammissibili per $a$, la famiglia contiene complessivamente $|\mathcal{H}| = |U| - 1$ funzioni.
+
+Fissiamo ora due chiavi distinte qualunque $x \neq y$ e contiamo per quanti valori del vettore $a = (a_0, a_1, \dots, a_{r-1})$ si verifica una collisione, ovvero $h_a(x) = h_a(y)$. Rappresentando $x$ e $y$ come due vettori allineati di $r$ blocchi, dal momento che $x \neq y$ i due vettori devono differire in almeno un blocco. Senza perdita di generalit\`a, assumiamo che differiscano nel primo blocco (di indice $0$), sicch\'e $x_0 \neq y_0$.
+
+La condizione di collisione $h_a(x) = h_a(y)$ si scrive esplicitamente come:
+\begin{equation}
+  \sum_{i=0}^{r-1} a_i x_i \bmod m = \sum_{i=0}^{r-1} a_i y_i \bmod m
+\end{equation}
+Isolando al primo membro i termini corrispondenti all'indice $i = 0$ e spostando al secondo membro tutti i termini da $i = 1$ a $r - 1$, otteniamo:
+\begin{equation}
+  a_0 (x_0 - y_0) \equiv \sum_{i=1}^{r-1} a_i (y_i - x_i) \pmod m
+\end{equation}
+
+Poich\'e abbiamo assunto $x_0 \neq y_0$, la quantit\`a $(x_0 - y_0)$ \`e certamente diversa da zero ($\not\equiv 0 \pmod m$). Dato che $m$ \`e un numero primo, ogni elemento non nullo modulo $m$ ammette un unico inverso moltiplicativo $(x_0 - y_0)^{-1} \in [1, m-1]$. Moltiplicando entrambi i lati dell'equazione per tale inverso modulo $m$, ricaviamo:
+\begin{equation}
+  a_0 (x_0 - y_0)(x_0 - y_0)^{-1} \bmod m = (x_0 - y_0)^{-1} \cdot \sum_{i=1}^{r-1} a_i (y_i - x_i) \bmod m
+\end{equation}
+
+Questa relazione mostra che, una volta scelti arbitrariamente i valori dei blocchi $a_1, a_2, \dots, a_{r-1}$, il valore del primo blocco $a_0$ \`e \textbf{univocamente determinato}. Possiamo quindi contare facilmente le combinazioni collidenti:
+\begin{itemize}
+  \item ciascuno dei $r - 1$ blocchi $a_1, a_2, \dots, a_{r-1}$ (lunghi $\log_2 m$ bit ciascuno) pu\`o assumere $m$ valori distinti, per un totale di $m^{r-1}$ scelte;
+  \item per ciascuna di queste scelte, esiste $1$ solo valore possibile per $a_0$.
+\end{itemize}
+Il numero di vettori che soddisfano l'equazione sarebbe $m^{r-1} = \frac{m^r}{m}$, ma poich\'e il vettore interamente nullo $a = (0, 0, \dots, 0)$ (che pure soddisferebbe l'equazione) non appartiene alla famiglia $\mathcal{H}$, il numero effettivo di funzioni collidenti \`e pari a $m^{r-1} - 1 = \frac{m^r}{m} - 1$.
+
+Ricordando che $r$ \`e il numero di blocchi da $\log_2 m$ bit contenuti in una stringa di $\log_2 |U|$ bit, si ha $r = \frac{\log_2 |U|}{\log_2 m}$. Sostituendo questa espressione e riscrivendo $m$ come $2^{\log_2 m}$, otteniamo la seguente catena di uguaglianze:
+\begin{equation}
+  \frac{m^r}{m} - 1 = \frac{m^{\frac{\log_2 |U|}{\log_2 m}}}{m} - 1 = \frac{\left(2^{\log_2 m}\right)^{\frac{\log_2 |U|}{\log_2 m}}}{m} - 1 = \frac{2^{\log_2 |U|}}{m} - 1 = \frac{|U|}{m} - 1 = \frac{|U| - m}{m}
+\end{equation}
+Poich\'e $m \ge 1$, sottrarre $m$ al numeratore produce un valore minore o uguale rispetto a sottrarre $1$. Pertanto:
+\begin{equation}
+  \frac{|U| - m}{m} \le \frac{|U| - 1}{m} = \frac{|\mathcal{H}|}{m}
+\end{equation}
+Ci\`o dimostra che per ogni coppia $x \neq y$ il numero di funzioni collidenti in $\mathcal{H}$ non supera $\frac{|\mathcal{H}|}{m}$, provando che $\mathcal{H}$ \`e una famiglia universale.
+\end{proof}
+
+\FloatBarrier
+\subsection{Altri Esempi di Famiglie di Funzioni Hash Universali}
+\label{subsec:altre-famiglie-universali}
+
+Oltre alla costruzione basata sulla somma pesata dei blocchi, si utilizzano frequentemente due ulteriori famiglie universali di grande utilit\`a pratica:
+
+\begin{itemize}
+  \item \textbf{Famiglia modulare con numero primo $p$:}
+  \begin{equation}
+    h_{a,b}(x) = ((a \cdot x + b) \bmod p) \bmod m
+  \end{equation}
+  In questa formulazione, i parametri interi soddisfano $a \ge 1$ e $b \ge 0$, mentre $p$ \`e un numero primo scelto in modo che $p > m$ (e tale da coprire l'universo, ad esempio $p \ge |U|$). Il vantaggio principale di questa famiglia \`e che la dimensione $m$ della tabella hash pu\`o essere un numero \textbf{qualsiasi}, senza alcun vincolo di primalit\`a.
+
+  \item \textbf{Famiglia \textit{multiply-shift} ($\mathcal{H}_{u,\ell}$) \cite{dietzfelbinger1997}:}
+  \begin{equation}
+    \mathcal{H}_{u,\ell} = \left\{ h_a(x) = (a \cdot x \bmod 2^u) \operatorname{div} 2^{u-\ell} \right\} \to [2^\ell]
+  \end{equation}
+  Qui la dimensione della tabella \`e una potenza di due, $m = 2^\ell$, e sia il parametro $a$ sia la chiave $x$ sono rappresentati su $u$ bit. A livello di bit, il prodotto intero $a \cdot x$ genera un risultato lungo $2u$ bit (due met\`a da $u$ bit ciascuna). L'operazione $\bmod 2^u$ isola la met\`a inferiore di $u$ bit (scartando gli $u$ bit pi\`u significativi); successivamente, la divisione intera $\operatorname{div} 2^{u-\ell}$ elimina gli ultimi $u - \ell$ bit meno significativi, restituendo esattamente gli $\ell$ bit pi\`u significativi della met\`a inferiore.
+\end{itemize}
+
+La \autoref{tab:confronto-famiglie-universali} riassume le caratteristiche principali delle tre famiglie universali presentate.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Confronto tra le principali famiglie di funzioni hash universali.}
+\label{tab:confronto-famiglie-universali}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llll}
+\toprule
+\textbf{Famiglia} & \textbf{Definizione} & \textbf{Vincolo su $m$} & \textbf{Caratteristica principale} \\
+\midrule
+Prodotto scalare & $\sum_{i=0}^{r-1} a_i k_i \bmod m$ & $m$ primo & Decomposizione in $r$ blocchi da $\log_2 m$ bit \\
+Modulare con primo $p$ & $((ax + b) \bmod p) \bmod m$ & $m$ arbitrario ($p > m$ primo) & Flessibile sulla dimensione della tabella \\
+\textit{Multiply-shift} ($\mathcal{H}_{u,\ell}$) & $(a \cdot x \bmod 2^u) \operatorname{div} 2^{u-\ell}$ & $m = 2^\ell$ & Estremamente rapida tramite shift e maschere \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\FloatBarrier
+\subsection{Analisi della Lunghezza Attesa delle Liste con Hashing Universale}
+\label{subsec:analisi-lunghezza-liste-universale}
+
+Utilizzando una famiglia universale $\mathcal{H}$ ed estraendo $h \in \mathcal{H}$ uniformemente a caso, \`e possibile garantire le stesse prestazioni medie del \textit{Simple Uniform Hashing} senza dover fare ipotesi irrealistiche sulla distribuzione delle chiavi.
+
+Date due chiavi distinte $x \neq y$, definiamo la variabile aleatoria indicatrice $I_{x,y}$ che vale $1$ se le due chiavi collidono sotto la funzione $h$ estratta a caso, e $0$ altrimenti:
+\begin{equation}
+  I_{x,y} = \begin{cases} 1 & \text{se } h(x) = h(y) \\ 0 & \text{altrimenti} \end{cases}
+\end{equation}
+Poich\'e $h$ \`e scelta uniformemente a caso in $\mathcal{H}$ e la famiglia \`e universale, la probabilit\`a dell'evento $I_{x,y} = 1$ (ossia di collisione tra $x$ e $y$) soddisfa:
+\begin{equation}
+  \mathbb{P}(h(x) = h(y)) \le \frac{1}{m} = \frac{|\mathcal{H}|}{m \cdot |\mathcal{H}|} = \frac{\frac{|\mathcal{H}|}{m}}{|\mathcal{H}|}
+\end{equation}
+
+Fissiamo ora una chiave $k$ tale che $h(k) = i$. La lunghezza attesa della lista memorizzata nella cella $T[i]$ si ottiene sommando, su tutte le chiavi $k'$ presenti nel dizionario $D$, la probabilit\`a che $k'$ finisca nella medesima cella $i$:
+\begin{equation}
+  \mathbb{E}[\text{lunghezza lista}] = \mathbb{E}[\text{lista per } T[i]] = \sum_{k' \in D} \mathbb{P}(h(k') = i)
+\end{equation}
+Sostituendo $i = h(k)$ e sfruttando il limite superiore $\frac{1}{m}$ sulla probabilit\`a di collisione per ciascuna chiave, si ottiene:
+\begin{equation}
+  \sum_{k' \in D} \mathbb{P}(h(k') = h(k)) \le \frac{1}{m} \cdot n
+\end{equation}
+La lunghezza attesa della lista rimane dunque $\mathbb{E}[\text{lunghezza lista}] \le \frac{n}{m} = \alpha$, preservando il tempo di ricerca atteso $\BigO{1 + \alpha}$.
+
+\FloatBarrier
+\section{The Power of $d$ Choices}
+\label{sec:power-of-d-choices}
+
+Un ulteriore miglioramento nella gestione delle collisioni nell'hashing con concatenamento \`e dato dalla tecnica nota come \textbf{The Power of $d$ Choices} (il potere delle $d$ scelte) \cite{azar1999balanced}. Invece di utilizzare una sola funzione hash, si impiegano $d$ funzioni hash distinte $h_1, h_2, \dots, h_d$.
+
+Quando si deve inserire una nuova chiave $k$ nella tabella hash $T$ (indicizzata da $0$ a $m-1$), si calcolano tutte e $d$ le posizioni candidate $h_1(k), h_2(k), \dots, h_d(k)$, si ispezionano le rispettive liste concatenate e si inserisce $k$ nella \textbf{lista pi\`u corta} tra le $d$ valutate.
+
+La \autoref{fig:power-of-d-choices} illustra questo meccanismo di scelta:
+\begin{itemize}
+  \item la funzione $h_1(k)$ punta allo slot $0$, che contiene gi\`a una lista con $3$ elementi (\textit{3 items});
+  \item la funzione $h_2(k)$ punta invece allo slot $2$, che contiene una lista con $1$ solo elemento.
+\end{itemize}
+Confrontando le lunghezze delle liste candidate, l'algoritmo evita lo slot $0$ pi\`u affollato e inserisce la chiave $k$ nello slot $2$ (o in un altro slot ancora pi\`u scarico tra i $d$ ispezionati).
+
+\begin{figure}[H]
+\centering
+\resizebox{0.9\columnwidth}{!}{%
+\begin{tikzpicture}[
+  cell/.style={draw=navy, thick, minimum width=1.1cm, minimum height=0.75cm, fill=codebackground, font=\small},
+  item/.style={draw=navy!70, thick, rounded corners=2pt, minimum width=0.65cm, minimum height=0.55cm, fill=attivo, font=\scriptsize},
+  chosen/.style={draw=darkgreen, thick, rounded corners=2pt, minimum width=0.65cm, minimum height=0.55cm, fill=risultato, font=\scriptsize\bfseries},
+  keybox/.style={draw=navy, very thick, rounded corners=3pt, minimum width=1.2cm, minimum height=0.8cm, fill=congelato, font=\bfseries}
+]
+  % Chiave k in ingresso
+  \node[keybox] (keyk) at (-3.0, 0.7) {chiave $k$};
+
+  % Tabella T
+  \node[cell] (s0) at (0, 1.8) {slot $0$};
+  \node[cell] (s1) at (0, 1.05) {slot $1$};
+  \node[cell] (s2) at (0, 0.3) {slot $2$};
+  \node[cell] (sd) at (0, -0.45) {$\vdots$};
+
+  % Liste esistenti
+  \node[item, right=0.8cm of s0] (a1) {$x_1$};
+  \node[item, right=0.35cm of a1] (a2) {$x_2$};
+  \node[item, right=0.35cm of a2] (a3) {$x_3$};
+  \node[right=0.3cm of a3, font=\scriptsize, text=crimson] {(3 elementi)};
+
+  \node[item, right=0.8cm of s2] (b1) {$y_1$};
+  \node[chosen, right=0.35cm of b1] (bk) {$k$};
+  \node[right=0.3cm of bk, font=\scriptsize\bfseries, text=darkgreen] {(1 elemento $\to$ scelta!)};
+
+  \draw[->, >=Stealth, thick, navy] (s0.east) -- (a1.west);
+  \draw[->, >=Stealth, thick, navy] (a1.east) -- (a2.west);
+  \draw[->, >=Stealth, thick, navy] (a2.east) -- (a3.west);
+
+  \draw[->, >=Stealth, thick, navy] (s2.east) -- (b1.west);
+  \draw[->, >=Stealth, thick, dashed, darkgreen] (b1.east) -- (bk.west);
+
+  % Frecce da chiave k
+  \draw[->, >=Stealth, thick, crimson] (keyk.north east) to[out=25, in=180] node[above, sloped, font=\scriptsize, text=crimson] {$h_1(k)$} (s0.west);
+  \draw[->, >=Stealth, very thick, darkgreen] (keyk.south east) to[out=-25, in=180] node[below, sloped, font=\scriptsize\bfseries, text=darkgreen] {$h_2(k)$} (s2.west);
+\end{tikzpicture}%
+}
+\caption{Inserimento con \textit{The Power of $d$ Choices}: tra i bucket candidati $h_1(k)$ e $h_2(k)$, la chiave $k$ viene inserita nella lista pi\`u corta (slot $2$).}
+\label{fig:power-of-d-choices}
+\end{figure}
+
+Questa semplice regola di bilanciamento riduce drasticamente la lunghezza massima delle liste. Mentre il caso medio per singola lista quando il numero di celle \`e comparabile al numero di chiavi ($m \approx n$) resta costante:
+\begin{equation}
+  \mathbb{E}[\text{lunghezza}] = \BigO{1}
+\end{equation}
+la lunghezza attesa della \textbf{lista pi\`u lunga} (\textit{longest list}) nell'intera tabella hash diventa doppiamente logaritmica rispetto a $n$:
+\begin{equation}
+  \mathbb{E}[\text{lista pi\`u lunga}] = \frac{\log_2(\log_2 n)}{\log_2 d}
+\end{equation}
