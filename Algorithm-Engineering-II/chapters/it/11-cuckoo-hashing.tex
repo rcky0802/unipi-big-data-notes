@@ -1,0 +1,368 @@
+\chapter{Cuckoo Hashing}
+\label{ch:cuckoo-hashing}
+
+\section{Dal Chaining al Cuckoo Hashing: Analisi delle Complessit\`a}
+\label{sec:chaining-to-cuckoo}
+
+Nel problema della ricerca esatta (\textit{exact search}), in cui a ogni chiave $k$ \`e associato un dato satellite nella coppia $\langle k, \text{satellite data} \rangle$, l'\textbf{Hashing with Chaining} basato su una famiglia universale di funzioni hash offre ottime garanzie nel caso medio, pur mantenendo una componente probabilistica nella ricerca e nella cancellazione. Nello specifico, assumendo che la dimensione $m$ della tabella sia dello stesso ordine del numero $n$ di chiavi ($m \approx n$), le complessit\`a delle tre operazioni fondamentali nel \textit{chaining} universale sono:
+\begin{itemize}
+  \item $\mathrm{Search}(k)$: tempo atteso $\BigO{1}$ per recuperare $\langle k, \text{satellite data} \rangle$;
+  \item $\mathrm{Delete}(k)$: tempo atteso $\BigO{1}$ (sotto l'ipotesi $m \approx n$);
+  \item $\mathrm{Insert}(k)$: tempo $\BigO{1}$ nel \textbf{caso pessimo} (\textit{worst case}), poich\'e l'inserimento avviene direttamente in testa alla lista.
+\end{itemize}
+
+Il \textbf{Cuckoo Hashing}, introdotto da Pagh e Rodler \cite{pagh2004cuckoo}, ribalta questa prospettiva: garantisce tempi costanti nel \textbf{caso pessimo} per la ricerca e la cancellazione, relegando il costo probabilistico e ammortizzato alla sola operazione di inserimento. Le prestazioni delle operazioni nel Cuckoo Hashing sono infatti:
+\begin{itemize}
+  \item $\mathrm{Search}(k)$: tempo $\BigO{1}$ nel \textbf{caso pessimo};
+  \item $\mathrm{Delete}(k)$: tempo $\BigO{1}$ nel \textbf{caso pessimo};
+  \item $\mathrm{Insert}(k)$: tempo $\BigO{1}$ \textbf{ammortizzato atteso} (\textit{amortized expected}), poich\'e in caso di cicli pu\`o rendersi necessaria la ricostruzione (\textit{rebuilding}) della tabella.
+\end{itemize}
+
+La \autoref{tab:confronto-chaining-cuckoo} sintetizza il confronto asintotico tra i due approcci.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Confronto delle complessit\`a temporali e spaziali tra \textit{Hashing with Chaining} universale ($m \approx n$) e \textit{Cuckoo Hashing}.}
+\label{tab:confronto-chaining-cuckoo}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lllll}
+\toprule
+\textbf{Schema} & $\mathrm{Search}(k)$ & $\mathrm{Delete}(k)$ & $\mathrm{Insert}(k)$ & \textbf{Spazio extra} \\
+\midrule
+Chaining universale & $\BigO{1}$ atteso & $\BigO{1}$ atteso & $\BigO{1}$ caso pessimo & Puntatori delle liste \\
+Cuckoo Hashing & $\BigO{1}$ caso pessimo & $\BigO{1}$ caso pessimo & $\BigO{1}$ ammortizzato atteso & Nessuno (\textit{no extra space}) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\FloatBarrier
+\section{Struttura del Cuckoo Hashing e Interpretazione come Grafo}
+\label{sec:struttura-cuckoo-grafo}
+
+A differenza del concatenamento, il Cuckoo Hashing non utilizza puntatori n\'e strutture ausiliarie: \textbf{non richiede spazio extra} (\textit{no extra space}) al di fuori della tabella hash $T$ stessa.
+
+L'idea di base consiste nell'utilizzare \textbf{due funzioni hash} $h_1$ e $h_2$, definite ad esempio come trasformazioni lineari modulo $m$:
+\begin{equation}
+  \begin{cases}
+    h_1(k) = (a k + b) \bmod m \\
+    h_2(k) = (a' k + b') \bmod m
+  \end{cases}
+\end{equation}
+
+Ogni chiave $k$ ha a disposizione esattamente \textbf{due possibili posizioni} all'interno della tabella $T$ (indicizzata da $0$ a $m-1$): la cella $T[h_1(k)]$ e la cella $T[h_2(k)]$. Come illustrato nella \autoref{fig:cuckoo-schema-grafo}, ad esempio una chiave $k$ pu\`o puntare tramite $h_1$ alla cella di indice $2$ e tramite $h_2$ alla cella di indice $7$. Di conseguenza, per cercare o cancellare $k$ \`e sufficiente ispezionare queste due sole celle, operazione che richiede sempre tempo $\BigO{1}$ nel caso pessimo.
+
+Quando si inserisce una nuova chiave $k$, se una delle due celle candidate \`e libera, la chiave vi viene collocata immediatamente. Se invece entrambe le posizioni sono gi\`a occupate, $k$ viene inserita in una delle due celle (ad esempio $h_1(k)$) \textbf{espellendo} la chiave che vi risiedeva in precedenza; la chiave espulsa viene a sua volta ricollocata nella sua posizione alternativa, scatenando eventualmente una catena di spostamenti fino a trovare una cella vuota.
+
+Questa struttura ammette una naturale \textbf{corrispondenza con un grafo} (\textit{Cuckoo $\leftrightarrow$ Random Graph}):
+\begin{itemize}
+  \item \textbf{ogni cella della tabella induce un nodo} del grafo, per cui il numero totale di nodi \`e $\#\text{nodi} = |T| = m$;
+  \item \textbf{ogni chiave del dizionario induce un arco} non orientato che collega le due celle candidate $h_1(k)$ e $h_2(k)$, per cui il numero totale di archi \`e $\#\text{archi} = \#\text{chiavi} = n$.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.94\columnwidth}{!}{%
+\begin{tikzpicture}[
+  cell/.style={draw=navy, thick, minimum width=0.72cm, minimum height=0.72cm, fill=codebackground, font=\scriptsize},
+  hlcell/.style={draw=darkgreen, very thick, minimum width=0.72cm, minimum height=0.72cm, fill=risultato, font=\scriptsize\bfseries},
+  keybox/.style={draw=navy, very thick, rounded corners=3pt, minimum width=1.1cm, minimum height=0.7cm, fill=congelato, font=\bfseries\small},
+  gnode/.style={circle, draw=navy, thick, fill=attivo, minimum size=0.6cm, font=\scriptsize\bfseries}
+]
+  % Parte sinistra: tabella T e chiave k
+  \node[font=\bfseries\small, text=navy] at (3.2, 2.2) {Tabella $T$ (indici $0 \dots m-1$)};
+  \node[keybox] (knode) at (3.2, 1.35) {chiave $k$};
+
+  \foreach \i/\lbl in {0/0, 1/1, 2/2, 3/3, 4/4, 5/\dots, 6/6, 7/7, 8/8, 9/m-1} {
+    \ifnum\i=2
+      \node[hlcell] (c\i) at (\i*0.72, 0) {$\lbl$};
+    \else\ifnum\i=7
+      \node[hlcell] (c\i) at (\i*0.72, 0) {$\lbl$};
+    \else
+      \node[cell] (c\i) at (\i*0.72, 0) {$\lbl$};
+    \fi\fi
+  }
+
+  \draw[->, >=Stealth, very thick, darkgreen] (knode.south west) to[out=200, in=90] node[above left, font=\scriptsize\bfseries, text=darkgreen] {$h_1(k)=2$} (c2.north);
+  \draw[->, >=Stealth, very thick, crimson] (knode.south east) to[out=-20, in=90] node[above right, font=\scriptsize\bfseries, text=crimson] {$h_2(k)=7$} (c7.north);
+
+  % Freccia di equivalenza
+  \node[font=\bfseries, text=navy] at (7.6, 0.7) {$\Longleftrightarrow$};
+
+  % Parte destra: grafo associato
+  \node[font=\bfseries\small, text=navy] at (10.3, 2.2) {Grafo ($m$ nodi, $n$ archi)};
+  \node[gnode, fill=risultato, draw=darkgreen] (v2) at (9.1, 1.1) {$2$};
+  \node[gnode, fill=risultato, draw=darkgreen] (v7) at (11.5, 1.1) {$7$};
+  \node[gnode] (v1) at (9.1, -0.2) {$1$};
+  \node[gnode] (v5) at (10.3, 0.2) {$5$};
+  \node[gnode] (v6) at (11.5, -0.2) {$6$};
+
+  \draw[very thick, crimson] (v2) -- node[above, font=\scriptsize\bfseries, text=crimson] {$k$} (v7);
+  \draw[thick, navy!70] (v2) -- (v1);
+  \draw[thick, navy!70] (v1) -- (v5);
+  \draw[thick, navy!70] (v5) -- (v6);
+\end{tikzpicture}%
+}
+\caption{Corrispondenza tra le due celle candidate $T[h_1(k)]$ e $T[h_2(k)]$ nella tabella hash e gli archi del grafo associato.}
+\label{fig:cuckoo-schema-grafo}
+\end{figure}
+
+\FloatBarrier
+\section{Analisi Probabilistica su Grafi Casuali}
+\label{sec:analisi-probabilistica-cuckoo}
+
+Sfruttando la rappresentazione come grafo casuale in cui gli archi sono determinati dalle funzioni hash $h_1$ e $h_2$, \`e possibile limitare superiormente la probabilit\`a che due celle siano connesse da un cammino minimo di una data lunghezza e, di conseguenza, stimare la probabilit\`a che un inserimento fallisca a causa di un ciclo.
+
+\begin{theorem}[Limite superiore ai cammini minimi]
+\label{thm:cuckoo-shortest-path}
+Siano $i, j$ due posizioni qualunque nella tabella $T[0, m-1]$ e sia $c > 1$ una costante reale. Se la dimensione della tabella soddisfa la condizione $m \ge 2 c n$ (ovvero il numero di chiavi \`e $n \le \frac{m}{2c}$), allora la probabilit\`a che esista un \textbf{cammino minimo} (\textit{shortest path}) di lunghezza $L$ tra il nodo $i$ e il nodo $j$ nel grafo del Cuckoo Hashing \`e al pi\`u:
+\begin{equation}
+  \mathbb{P}\big( i \stackrel{L}{\rightsquigarrow} j \big) \le \frac{1}{m \cdot c^L}
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Procediamo per induzione sulla lunghezza $L$ del cammino minimo.
+
+\paragraph{Caso base ($L = 1$).}
+Un cammino di lunghezza $1$ tra $i$ e $j$ esiste se e solo se nel dizionario $D$ \`e presente almeno una chiave $k$ che collega direttamente $i$ e $j$, ossia tale che $(h_1(k) = i \land h_2(k) = j)$ oppure $(h_1(k) = j \land h_2(k) = i)$. Per una singola chiave $k$, ciascuna delle due configurazioni si verifica con probabilit\`a $\frac{1}{m} \cdot \frac{1}{m} = \frac{1}{m^2}$, per una probabilit\`a complessiva pari a $\frac{2}{m^2}$. Applicando lo \textit{union bound} su tutte le $n$ chiavi $k \in D$ e ricordando che $n \le \frac{m}{2c}$, otteniamo:
+\begin{align}
+  \mathbb{P}(i - j)
+  &= \mathbb{P}\Big(\exists k : \big(h_1(k) = i \land h_2(k) = j\big) \lor \big(h_1(k) = j \land h_2(k) = i\big)\Big) \nonumber \\
+  &\le \sum_{k \in D} \frac{2}{m^2} \le \frac{2}{m^2} \cdot \frac{m}{2c} = \frac{1}{m \cdot c}
+\end{align}
+La tesi \`e dunque verificata per $L = 1$.
+
+\paragraph{Passo induttivo ($L - 1 \to L$).}
+Affinch\'e esista un cammino minimo di lunghezza $L$ tra $i$ e $j$, deve esistere un nodo intermedio $z \in T$ tale che vi sia un cammino minimo di lunghezza $L - 1$ da $i$ a $z$ (infatti ogni prefisso di un cammino minimo \`e a sua volta un cammino minimo) seguito da un singolo arco di lunghezza $1$ tra $z$ e $j$. Sommando su tutti i possibili nodi intermedi $z \in T$ e applicando l'ipotesi induttiva al tratto di lunghezza $L - 1$ e il caso base all'ultimo arco di lunghezza $1$, si ricava:
+\begin{align}
+  \mathbb{P}\big(i \stackrel{L}{\rightsquigarrow} j\big)
+  &= \mathbb{P}\Big(\exists z : i \stackrel{L-1}{\rightsquigarrow} z \stackrel{1}{-} j\Big) \nonumber \\
+  &\le \sum_{z \in T} \mathbb{P}\big(i \stackrel{L-1}{\rightsquigarrow} z\big) \cdot \mathbb{P}\big(z \stackrel{1}{-} j\big) \nonumber \\
+  &\le \sum_{z \in T} \frac{1}{m \cdot c^{L-1}} \cdot \frac{1}{m \cdot c^1} = m \cdot \frac{1}{m^2} \cdot \frac{1}{c^L} = \frac{1}{m \cdot c^L}
+\end{align}
+Ci\`o completa la dimostrazione.
+\end{proof}
+
+\begin{corollary}[Probabilit\`a di fallimento]
+\label{cor:cuckoo-failure-prob}
+Impostando la costante $c = 3$ (che corrisponde a richiedere $m \ge 6n$), la probabilit\`a di fallimento di un inserimento nel Cuckoo Hashing \`e al pi\`u $\frac{1}{2}$.
+\end{corollary}
+
+\begin{proof}
+Un fallimento si verifica quando una componente connessa del grafo contiene almeno due cicli (cio\`e almeno due archi in eccesso rispetto a un albero), evento la cui probabilit\`a \`e a fortiori maggiorata dalla probabilit\`a che esista almeno un ciclo (un arco in eccesso), ovvero che esista un nodo $z \in T$ collegato a s\'e stesso da un cammino chiuso di lunghezza $L \ge 1$. Sommando su tutte le possibili lunghezze $L \ge 1$ e su tutti gli $m$ nodi $z \in T$, si ottiene:
+\begin{align}
+  \mathbb{P}(\text{failure})
+  &\le \mathbb{P}(2 \text{ edges}) \le \mathbb{P}(1 \text{ edge}) = \mathbb{P}\big(\exists z : \text{ciclo di lunghezza } L \text{ su } z\big) \nonumber \\
+  &\le \sum_{L \ge 1} \sum_{z \in T} \frac{1}{m \cdot c^L} = \sum_{L \ge 1} \frac{m}{m \cdot c^L} = \sum_{L \ge 1} \frac{1}{c^L} \stackrel{c=3,\, L \ge 1}{=} \frac{1}{c - 1} = \frac{1}{2}
+\end{align}
+Pertanto, scegliendo $c = 3$, la probabilit\`a di fallimento \`e al pi\`u $\frac{1}{2}$.
+\end{proof}
+
+\FloatBarrier
+\section{Esempi Svolti: Cicli di Espulsione e Ricostruzione}
+\label{sec:esempi-cuckoo}
+
+Dal punto di vista implementativo, oltre all'uso di una singola tabella $T$, il Cuckoo Hashing viene spesso visualizzato utilizzando \textbf{due tabelle distinte} $T_1$ e $T_2$ di dimensione $m$, in cui la funzione $h_1$ indirizza esclusivamente le celle di $T_1$ mentre $h_2$ indirizza le celle di $T_2$.
+
+\FloatBarrier
+\subsection{Caso 1: Formazione di un Ciclo Infinito ($m = 7$)}
+\label{subsec:cuckoo-ciclo-m7}
+
+\begin{example}[Inserimento con ciclo infinito su due tabelle di dimensione $m = 7$]
+\label{ex:cuckoo-ciclo-m7}
+Consideriamo due tabelle $T_1$ e $T_2$ ciascuna di dimensione $m = 7$ (con indici da $0$ a $6$), governate dalle seguenti funzioni hash:
+\begin{equation}
+  h_1(k) = k \bmod 7, \qquad h_2(k) = 2k \bmod 7
+\end{equation}
+Consideriamo la sequenza di inserimento $S = \{8, 12, 1, 3, 5, 10, 11, 13, 9, 19\}$. Dopo aver inserito i primi nove elementi, lo stato delle due tabelle \`e il seguente:
+\begin{itemize}
+  \item in $T_1$: l'indice $1$ contiene $8$ ($8 \bmod 7 = 1$), l'indice $2$ contiene $9$ ($9 \bmod 7 = 2$), l'indice $3$ contiene $3$ ($3 \bmod 7 = 3$), l'indice $4$ contiene $11$ ($11 \bmod 7 = 4$), l'indice $5$ contiene $12$ ($12 \bmod 7 = 5$) e l'indice $6$ contiene $13$ ($13 \bmod 7 = 6$), mentre l'indice $0$ \`e vuoto;
+  \item in $T_2$: l'indice $2$ contiene $1$ ($2 \cdot 1 \bmod 7 = 2$), l'indice $3$ contiene $5$ ($2 \cdot 5 \bmod 7 = 3$) e l'indice $6$ contiene $10$ ($2 \cdot 10 \bmod 7 = 6$), mentre le restanti celle sono vuote.
+\end{itemize}
+
+Quando arriva l'ultima chiave, $k = 19$, si innesca la seguente sequenza di espulsioni (illustrata nella \autoref{fig:cuckoo-ciclo-m7}):
+\begin{enumerate}
+  \item Calcoliamo $h_1(19) = 19 \bmod 7 = 5$. La chiave $19$ entra in $T_1[5]$ (\texttt{IN: 19}) ed espelle la chiave $12$ (\texttt{OUT: 12}).
+  \item La chiave $12$ viene spostata nella seconda tabella alla posizione $h_2(12) = 2 \cdot 12 \bmod 7 = 24 \bmod 7 = 3$. Entra quindi in $T_2[3]$ (\texttt{IN: 12}) ed espelle la chiave $5$ (\texttt{OUT: 5}).
+  \item La chiave $5$ torna in $T_1$ alla posizione $h_1(5) = 5 \bmod 7 = 5$, espellendo nuovamente $19$.
+  \item La chiave $19$ si sposta in $T_2$ alla posizione $h_2(19) = 38 \bmod 7 = 3$, espellendo nuovamente $12$.
+\end{enumerate}
+Il procedimento entra cos\`i in un \textbf{ciclo infinito} (\textit{this becomes a loop}) tra le celle $T_1[5]$ e $T_2[3]$ --- poich\'e le tre chiavi $5, 12, 19$ condividono gli stessi due slot candidati --- e l'operazione di inserimento fallisce. Il tracciamento completo \`e riportato nella \autoref{tab:cuckoo-tracciamento-m7}.
+\end{example}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Tracciamento completo dell'esecuzione su $S = \{8, 12, 1, 3, 5, 10, 11, 13, 9, 19\}$ con due tabelle di dimensione $m = 7$ (fino alla rilevazione del ciclo su $k = 19$).}
+\label{tab:cuckoo-tracciamento-m7}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{cccccc}
+\toprule
+\textbf{Passo} & \textbf{Chiave \texttt{IN}} & $T_1[h_1]$ & $T_2[h_2]$ & \textbf{Cella target} & \textbf{Chiave \texttt{OUT}} \\
+\midrule
+1   & $8$  & $T_1[1]$ (libera)    & $T_2[2]$ (libera)    & $T_1[1]$ & --- (libera) \\
+2   & $12$ & $T_1[5]$ (libera)    & $T_2[3]$ (libera)    & $T_1[5]$ & --- (libera) \\
+3   & $1$  & $T_1[1]$ (occ. $8$)  & $T_2[2]$ (libera)    & $T_2[2]$ & --- (libera) \\
+4   & $3$  & $T_1[3]$ (libera)    & $T_2[6]$ (libera)    & $T_1[3]$ & --- (libera) \\
+5   & $5$  & $T_1[5]$ (occ. $12$) & $T_2[3]$ (libera)    & $T_2[3]$ & --- (libera) \\
+6   & $10$ & $T_1[3]$ (occ. $3$)  & $T_2[6]$ (libera)    & $T_2[6]$ & --- (libera) \\
+7   & $11$ & $T_1[4]$ (libera)    & $T_2[1]$ (libera)    & $T_1[4]$ & --- (libera) \\
+8   & $13$ & $T_1[6]$ (libera)    & $T_2[5]$ (libera)    & $T_1[6]$ & --- (libera) \\
+9   & $9$  & $T_1[2]$ (libera)    & $T_2[4]$ (libera)    & $T_1[2]$ & --- (libera) \\
+\midrule
+10a & $19$ & $T_1[5]$ (occ. $12$) & $T_2[3]$ (occ. $5$)  & $T_1[5]$ & $12$ \\
+10b & $12$ & $T_1[5]$ (occ. $19$) & $T_2[3]$ (occ. $5$)  & $T_2[3]$ & $5$ \\
+10c & $5$  & $T_1[5]$ (occ. $19$) & $T_2[3]$ (occ. $12$) & $T_1[5]$ & $19$ \\
+10d & $19$ & $T_1[5]$ (occ. $5$)  & $T_2[3]$ (occ. $12$) & $T_2[3]$ & $12$ (\textbf{Ciclo!}) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.9\columnwidth}{!}{%
+\begin{tikzpicture}[
+  cell/.style={draw=navy, thick, minimum width=0.85cm, minimum height=0.65cm, fill=codebackground, font=\small},
+  loopcell/.style={draw=crimson, very thick, minimum width=0.85cm, minimum height=0.65cm, fill=crimson!12, font=\small\bfseries},
+  idx/.style={font=\scriptsize\ttfamily, text=navy!70}
+]
+  % Titoli tabelle
+  \node[font=\bfseries\small, text=navy] at (0, 2.8) {$T_1$ ($h_1(k)=k \bmod 7$)};
+  \node[font=\bfseries\small, text=navy] at (5.6, 2.8) {$T_2$ ($h_2(k)=2k \bmod 7$)};
+
+  % T1
+  \foreach \i/\val in {0/--, 1/8, 2/9, 3/3, 4/11, 5/12, 6/13} {
+    \node[idx] at (-0.75, 2.1 - \i*0.65) {\i};
+    \ifnum\i=5
+      \node[loopcell] (t1_\i) at (0, 2.1 - \i*0.65) {\val};
+    \else
+      \node[cell] (t1_\i) at (0, 2.1 - \i*0.65) {\val};
+    \fi
+  }
+
+  % T2
+  \foreach \i/\val in {0/--, 1/--, 2/1, 3/5, 4/--, 5/--, 6/10} {
+    \node[idx] at (6.35, 2.1 - \i*0.65) {\i};
+    \ifnum\i=3
+      \node[loopcell] (t2_\i) at (5.6, 2.1 - \i*0.65) {\val};
+    \else
+      \node[cell] (t2_\i) at (5.6, 2.1 - \i*0.65) {\val};
+    \fi
+  }
+
+  % Chiave entrante 19
+  \node[draw=darkgreen, very thick, rounded corners=3pt, fill=risultato, font=\bfseries\small] (k19) at (-2.7, -1.15) {IN: $19$};
+  \draw[->, >=Stealth, very thick, darkgreen] (k19.east) -- node[above, font=\scriptsize, text=darkgreen] {$h_1(19)=5$} (t1_5.west);
+
+  % Ciclo tra T1[5] e T2[3]
+  \draw[->, >=Stealth, very thick, crimson] (t1_5.north east) to[out=25, in=165] node[above, sloped, font=\scriptsize\bfseries, text=crimson] {espelle $12 \to h_2(12)=3$} (t2_3.west);
+  \draw[->, >=Stealth, very thick, crimson, dashed] (t2_3.south west) to[out=205, in=-15] node[below, sloped, font=\scriptsize\bfseries, text=crimson] {espelle $5 \to h_1(5)=5$ (ciclo!)} (t1_5.south east);
+\end{tikzpicture}%
+}
+\caption{Formazione del ciclo infinito tra $T_1[5]$ e $T_2[3]$ all'arrivo della chiave $k = 19$ con $m = 7$.}
+\label{fig:cuckoo-ciclo-m7}
+\end{figure}
+
+\FloatBarrier
+\subsection{Caso 2: Ricostruzione su Tabella Pi\`u Grande ($m = 17$) e Catena di Espulsioni}
+\label{subsec:cuckoo-catena-m17}
+
+\begin{example}[Ricostruzione con $m = 17$ e inserimento della chiave $28$]
+\label{ex:cuckoo-catena-m17}
+Per risolvere il fallimento, si ricostruisce la struttura su una singola tabella $T$ pi\`u grande di dimensione $m = 17$ (con indici da $0$ a $16$), ridefinendo le due funzioni hash modulo $17$:
+\begin{equation}
+  h_1(k) = k \bmod 17, \qquad h_2(k) = 2k \bmod 17
+\end{equation}
+Consideriamo l'insieme esteso $S' = S \cup \{28\}$, contenente tutte le chiavi precedenti pi\`u la nuova chiave $28$. Prima dell'arrivo di $28$, gli elementi di $S$ sono collocati nelle rispettive posizioni primarie $h_1(k)$: $1$ in $T[1]$, $19$ in $T[2]$ (con posizione alternativa $h_2(19) = 4$), $3$ in $T[3]$, $5$ in $T[5]$, $8$ in $T[8]$ (alternativa $16$), $9$ in $T[9]$ (alternativa $1$), $10$ in $T[10]$, $11$ in $T[11]$, $12$ in $T[12]$ (alternativa $7$) e $13$ in $T[13]$ (alternativa $9$).
+
+Inseriamo ora la chiave $28$ in $T$:
+\begin{enumerate}
+  \item Calcoliamo $h_1(28) = 28 \bmod 17 = 11$. La chiave $28$ occupa la cella $T[11]$ ed espelle la chiave $11$.
+  \item La chiave $11$ viene spostata nella sua posizione alternativa $h_2(11) = 22 \bmod 17 = 5$, occupando $T[5]$ ed espellendo $5$.
+  \item La chiave $5$ si sposta in $h_2(5) = 10 \bmod 17 = 10$, occupando $T[10]$ ed espellendo $10$.
+  \item La chiave $10$ si sposta in $h_2(10) = 20 \bmod 17 = 3$, occupando $T[3]$ ed espellendo $3$.
+  \item Infine, la chiave $3$ si sposta in $h_2(3) = 6 \bmod 17 = 6$. Poich\'e la cella $T[6]$ \`e libera, la chiave $3$ vi si posiziona stabilmente e la catena di spostamenti termina con successo.
+\end{enumerate}
+\end{example}
+
+La \autoref{tab:cuckoo-tracciamento-m17} e la \autoref{fig:cuckoo-catena-m17} mostrano rispettivamente il tracciamento tabellare e la catena grafica di spostamenti che porta alla sistemazione stabile di tutte le chiavi nella tabella ricostruita.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Tracciamento completo dell'esecuzione su $S' = \{8, 12, 1, 3, 5, 10, 11, 13, 9, 19, 28\}$ nella tabella ricostruita di dimensione $m = 17$.}
+\label{tab:cuckoo-tracciamento-m17}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{cccccc}
+\toprule
+\textbf{Passo} & \textbf{Chiave \texttt{IN}} & $T[h_1]$ & $T[h_2]$ & \textbf{Cella target} & \textbf{Chiave \texttt{OUT}} \\
+\midrule
+1   & $8$  & $T[8]$  (libera)     & $T[16]$ (libera)   & $T[8]$  & --- (libera) \\
+2   & $12$ & $T[12]$ (libera)     & $T[7]$  (libera)   & $T[12]$ & --- (libera) \\
+3   & $1$  & $T[1]$  (libera)     & $T[2]$  (libera)   & $T[1]$  & --- (libera) \\
+4   & $3$  & $T[3]$  (libera)     & $T[6]$  (libera)   & $T[3]$  & --- (libera) \\
+5   & $5$  & $T[5]$  (libera)     & $T[10]$ (libera)   & $T[5]$  & --- (libera) \\
+6   & $10$ & $T[10]$ (libera)     & $T[3]$  (occ. $3$) & $T[10]$ & --- (libera) \\
+7   & $11$ & $T[11]$ (libera)     & $T[5]$  (occ. $5$) & $T[11]$ & --- (libera) \\
+8   & $13$ & $T[13]$ (libera)     & $T[9]$  (libera)   & $T[13]$ & --- (libera) \\
+9   & $9$  & $T[9]$  (libera)     & $T[1]$  (occ. $1$) & $T[9]$  & --- (libera) \\
+10  & $19$ & $T[2]$  (libera)     & $T[4]$  (libera)   & $T[2]$  & --- (libera) \\
+\midrule
+11a & $28$ & $T[11]$ (occ. $11$)  & $T[5]$  (occ. $5$) & $T[11]$ & $11$ \\
+11b & $11$ & $T[11]$ (occ. $28$)  & $T[5]$  (occ. $5$) & $T[5]$  & $5$ \\
+11c & $5$  & $T[5]$  (occ. $11$)  & $T[10]$ (occ. $10$)& $T[10]$ & $10$ \\
+11d & $10$ & $T[10]$ (occ. $5$)   & $T[3]$  (occ. $3$) & $T[3]$  & $3$ \\
+11e & $3$  & $T[3]$  (occ. $10$)  & $T[6]$  (libera)   & $T[6]$  & --- (libera, \textbf{Fine}) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.96\columnwidth}{!}{%
+\begin{tikzpicture}[
+  cell/.style={draw=navy, thick, minimum width=0.68cm, minimum height=0.72cm, fill=codebackground, font=\scriptsize},
+  pathcell/.style={draw=navy, very thick, minimum width=0.68cm, minimum height=0.72cm, fill=attivo, font=\scriptsize\bfseries},
+  freecell/.style={draw=darkgreen, very thick, minimum width=0.68cm, minimum height=0.72cm, fill=risultato, font=\scriptsize\bfseries},
+  idx/.style={font=\tiny\ttfamily, text=navy!80}
+]
+  % Disegno celle chiave della tabella T (da 0 a 16)
+  \foreach \i/\val in {0/--, 1/1, 2/19, 3/3, 4/--, 5/5, 6/--, 7/--, 8/8, 9/9, 10/10, 11/11, 12/12, 13/13, 14/--, 15/--, 16/--} {
+    \node[idx] at (\i*0.72, 0.58) {\i};
+    \ifnum\i=6
+      \node[freecell] (t\i) at (\i*0.72, 0) {$\to 3$};
+    \else\ifnum\i=3
+      \node[pathcell] (t\i) at (\i*0.72, 0) {\val};
+    \else\ifnum\i=5
+      \node[pathcell] (t\i) at (\i*0.72, 0) {\val};
+    \else\ifnum\i=10
+      \node[pathcell] (t\i) at (\i*0.72, 0) {\val};
+    \else\ifnum\i=11
+      \node[pathcell] (t\i) at (\i*0.72, 0) {\val};
+    \else
+      \node[cell] (t\i) at (\i*0.72, 0) {\val};
+    \fi\fi\fi\fi\fi
+  }
+
+  % Chiave 28 in ingresso
+  \node[draw=darkgreen, very thick, rounded corners=3pt, fill=congelato, font=\scriptsize\bfseries] (k28) at (11*0.72, 1.55) {IN: $28$};
+  \draw[->, >=Stealth, very thick, darkgreen] (k28.south) -- node[right, font=\tiny, text=darkgreen] {$h_1(28)=11$} (t11.north);
+
+  % Catena di espulsioni
+  \draw[->, >=Stealth, thick, crimson] (t11.south) to[out=-120, in=-60] node[below, font=\tiny, text=crimson] {$11 \to h_2(11)=5$} (t5.south);
+  \draw[->, >=Stealth, thick, navy] (t5.north) to[out=60, in=120] node[above, font=\tiny, text=navy] {$5 \to h_2(5)=10$} (t10.north);
+  \draw[->, >=Stealth, thick, crimson] (t10.south) to[out=-125, in=-55] node[below=4pt, font=\tiny, text=crimson] {$10 \to h_2(10)=3$} (t3.south);
+  \draw[->, >=Stealth, very thick, darkgreen] (t3.north) to[out=55, in=125] node[above, font=\tiny\bfseries, text=darkgreen] {$3 \to h_2(3)=6$ (libero)} (t6.north);
+\end{tikzpicture}%
+}
+\caption{Catena di espulsioni nella tabella $T$ di dimensione $m = 17$ all'inserimento della chiave $28$, conclusa con successo nella cella libera $T[6]$.}
+\label{fig:cuckoo-catena-m17}
+\end{figure}
+
+\begin{noteblock}{Avvertenza implementativa}
+Durante ogni passo della catena di espulsioni occorre ricordarsi di \textbf{scambiare il riferimento/collegamento} (\textit{swap the link}) tra la chiave entrante e quella uscente, e di prevedere il ricorso a una nuova tabella (\textit{rebuilding} con nuove funzioni hash o dimensione maggiore) qualora si presenti un ciclo da risolvere.
+\end{noteblock}
