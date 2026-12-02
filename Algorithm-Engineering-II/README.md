@@ -47,6 +47,7 @@ latexmk -c
 - **Capitolo 9:** Codifica di Elias-Fano e Strutture Quasi-Succinte (`09-codifica-elias-fano-quasi-succinct`)
 - **Capitolo 10:** Hashing Universale e *The Power of $d$ Choices* (`10-hashing-universale-e-power-of-d-choices`)
 - **Capitolo 11:** Cuckoo Hashing (`11-cuckoo-hashing`)
+- **Capitolo 12:** Bloom Filter e Spectral Bloom Filter (`12-bloom-filter-e-spectral-bloom-filter`)
 - **Appendice A:** Esercizi Svolti su Compressori Lempel-Ziv (LZ77, LZ78, LZW) e Codifica di Interi (Delta, PForDelta, Rice) (`appendice-esercizi-svolti-lz-integer-coding`)
 
 ```text
