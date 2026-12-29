@@ -1,2 +1,733 @@
-\chapter{Responsible Data Analytics}
+\chapter{Anomaly Detection, Responsible AI e Data Privacy}
 \label{ch:dm-responsible-data-analytics}
+
+% =========================================================================
+% PARTE I: ANOMALY AND OUTLIER DETECTION
+% =========================================================================
+\section{Fondamenti, Applicazioni e Problematiche dell'Anomaly Detection}
+\label{sec:dm-ad-foundations}
+
+\subsection{Concetto di Outlier, Rarit\`a, Cause e Distinzione dal Rumore}
+\label{subsec:dm-ad-concept-noise}
+
+L'\textbf{Anomaly Detection} raccoglie le tecniche dedicate a individuare osservazioni che si discostano in modo significativo dal comportamento atteso dei dati. Un'anomalia --- chiamata anche \textbf{outlier} o \textit{exception} --- \`e un pattern che non rispecchia la regolarit\`a prevalente. Secondo la celebre definizione di Hawkins~\cite{hawkins1980}, un outlier \`e un'osservazione che differisce dalle altre al punto da far sospettare che sia stata prodotta da un meccanismo differente (\textit{generating mechanism}). Da un punto di vista statistico, si assume che i dati normali nascano da un certo processo generativo, mentre le anomalie violano tale regolarit\`a.
+
+Per sua natura, un'anomalia \`e poco frequente rispetto alla totalit\`a dei dati, ma la \textbf{rarit\`a} va sempre letta insieme alla dimensione del dataset e al \textbf{contesto}: un evento con frequenza di uno su mille sembra trascurabile, eppure in un dataset molto grande pu\`o comparire spesso in termini assoluti; analogamente, una temperatura sotto zero \`e anomala a luglio ma del tutto normale in inverno. In uno spazio bidimensionale (\autoref{fig:dm-ad-scatter}), i comportamenti anomali possono presentarsi sia come singoli punti isolati ($o_1$, oppure $o_2$ prossimo ma separato dal gruppo $N_2$) sia come piccoli gruppi di osservazioni simili tra loro ma distanti dalle regioni normali ($O_3$).
+
+\begin{figure}[H]
+\centering
+\resizebox{0.72\columnwidth}{!}{%
+\begin{tikzpicture}[scale=0.95]
+    % Assi
+    \draw[->, line width=0.9pt] (0,0) -- (7.6,0) node[right, font=\footnotesize\bfseries] {$X$};
+    \draw[->, line width=0.9pt] (0,0) -- (0,5.2) node[above, font=\footnotesize\bfseries] {$Y$};
+
+    % Cluster N1 (allungato verticalmente)
+    \draw[dashed, navy!70, fill=navy!8, rounded corners=8pt] (1.1,1.1) ellipse (0.65cm and 1.6cm);
+    \node[font=\footnotesize\bfseries, color=navy] at (1.1,2.95) {$N_1$};
+    \foreach \x/\y in {1.0/0.6, 1.2/1.0, 0.9/1.4, 1.3/1.6, 1.0/2.0, 1.2/2.3, 1.1/1.2, 0.85/0.9, 1.35/1.9, 1.1/0.2} {
+        \fill[navy] (\x,\y) circle (2.2pt);
+    }
+
+    % Cluster N2 (allungato orizzontalmente)
+    \draw[dashed, darkgreen!80, fill=darkgreen!8, rounded corners=8pt] (4.4,1.3) ellipse (1.8cm and 0.6cm);
+    \node[font=\footnotesize\bfseries, color=darkgreen!80!black] at (4.4,2.2) {$N_2$};
+    \foreach \x/\y in {3.0/1.2, 3.4/1.5, 3.8/1.1, 4.2/1.4, 4.6/1.2, 5.0/1.5, 5.4/1.1, 5.8/1.3, 4.0/1.6, 4.8/1.0} {
+        \fill[darkgreen] (\x,\y) circle (2.2pt);
+    }
+
+    % Outlier o1 (isolato)
+    \fill[crimson] (1.8,4.3) circle (3.2pt);
+    \node[font=\footnotesize\bfseries, color=crimson, right] at (1.9,4.3) {$o_1$};
+
+    % Outlier o2 (vicino a N2 ma separato)
+    \fill[crimson] (6.45,1.85) circle (3.2pt);
+    \node[font=\footnotesize\bfseries, color=crimson, right] at (6.55,1.85) {$o_2$};
+
+    % Cluster anomalo O3 (piccolo gruppo isolato)
+    \draw[dashed, crimson, fill=crimson!10] (5.3,4.0) ellipse (0.62cm and 0.5cm);
+    \node[font=\footnotesize\bfseries, color=crimson] at (6.2,4.25) {$O_3$};
+    \foreach \x/\y in {5.05/3.9, 5.3/4.2, 5.45/3.8, 5.55/4.1, 5.15/4.05} {
+        \fill[crimson] (\x,\y) circle (2.6pt);
+    }
+\end{tikzpicture}%
+}
+\caption{Rappresentazione bidimensionale di due gruppi normali ($N_1$ verticale e $N_2$ orizzontale) e di tre configurazioni anomale: punto isolato ($o_1$), punto prossimo ma esterno a un gruppo ($o_2$) e piccolo cluster anomalo ($O_3$).}
+\label{fig:dm-ad-scatter}
+\end{figure}
+
+Non tutte le anomalie hanno lo stesso significato: un bambino di due anni con altezza registrata di dieci piedi suggerisce chiaramente un errore, mentre un valore insolitamente alto della pressione sanguigna pu\`o segnalare una condizione clinica rilevante. Individuare un outlier non basta quindi a decidere se eliminarlo o indagarlo: occorre comprendere la sua origine. Le principali cause delle anomalie sono tre:
+\begin{itemize}
+    \item \textbf{Dati appartenenti a classi differenti}: osservazioni di un'altra categoria finite accidentalmente nel dataset, come alcuni pompelmi mescolati in un insieme di arance il cui peso si discosta dalla massa tipica delle arance.
+    \item \textbf{Variabilit\`a naturale}: valori rari ma del tutto corretti, come persone eccezionalmente alte rispetto alla popolazione generale.
+    \item \textbf{Errori nei dati}: inesattezze introdotte durante misurazione, raccolta o registrazione, ad esempio un peso pari a $200$ libbre attribuito a un bambino di due anni.
+\end{itemize}
+
+\`E infine fondamentale distinguere le anomalie dal \textbf{rumore} (\textit{noise}). Il rumore \`e composto da valori errati (spesso casuali) oppure da oggetti contaminanti e rappresenta un disturbo per l'analisi; tuttavia non produce necessariamente valori estremi (un errore di misura pu\`o comunque cadere in un intervallo plausibile e passare inosservato). Al contrario, un outlier pu\`o essere del tutto corretto e scientificamente prezioso.
+
+\FloatBarrier
+\subsection{Applicazioni e il Caso Storico del Buco dell'Ozono}
+\label{subsec:dm-ad-applications}
+
+L'Anomaly Detection trova impiego in domini molto diversi:
+\begin{itemize}
+    \item \textbf{Fraud detection}: analizzando le abitudini di spesa del titolare di una carta di credito, variazioni improvvise o pattern d'acquisto anomali possono rivelare un utilizzo fraudolento in seguito a furto.
+    \item \textbf{Medicina}: sintomi insoliti o esami clinici fuori norma possono segnalare problemi di salute, ma la valutazione dipende dal contesto individuale (et\`a, sesso e altre caratteristiche del paziente).
+    \item \textbf{Salute pubblica}: osservare la comparsa di una malattia come il tetano in diversi ospedali della stessa citt\`a consente di scoprire criticit\`a nel programma vaccinale locale, invisibili analizzando i singoli casi isolatamente.
+\end{itemize}
+
+Un celebre esempio storico illustra quanto sia pericoloso confondere identificazione ed eliminazione delle anomalie: la scoperta del \textbf{buco dell'ozono antartico}. Nel 1985 Farman, Gardiner e Shanklin, analizzando le misurazioni del \textit{British Antarctic Survey}, rilevarono concentrazioni di ozono inferiori del $10\%$ rispetto ai livelli normali. Eppure il satellite \textit{Nimbus 7}, incaricato di monitorare lo strato di ozono, non aveva segnalato valori altrettanto bassi: i dati rilevati erano talmente distanti dai valori attesi che un programma automatico li classificava come outlier e li scartava, cancellando proprio il fenomeno che avrebbe dovuto scoprire. I rilievi successivi del \textit{NASA Goddard Space Flight Center} documentarono che l'area della regione con ozono inferiore a $220$ Dobson Units crebbe, tra il 1979 e il 2001, da valori prossimi allo zero fino a oltre $20$ milioni di chilometri quadrati (tra le dimensioni dell'Antartide e quelle del Nord America), pur con oscillazioni annuali.
+
+\FloatBarrier
+\subsection{Questioni Metodologiche, Formulazioni e Principali Paradigmi}
+\label{subsec:dm-ad-issues-paradigms}
+
+Progettare un sistema di Anomaly Detection richiede di affrontare diverse scelte metodologiche:
+\begin{itemize}
+    \item \textbf{Numero di attributi}: su singoli attributi (altezza, forma, colore) l'anomalia \`e spesso immediata, mentre in spazi con molti attributi un oggetto pu\`o apparire anomalo solo su un sottoinsieme di dimensioni --- coperto dal rumore delle altre --- oppure soltanto quando pi\`u attributi vengono esaminati congiuntamente.
+    \item \textbf{Classificazione binaria vs \textit{anomaly score}}: alcuni metodi producono direttamente un'etichetta binaria (anomalo o normale), mentre altri restituiscono uno score continuo che misura il grado di anomalia. Lo score permette di ordinare le osservazioni (utile anche quando la decisione finale, come segnalare una transazione, \`e binaria), pur non determinando da solo quante anomalie siano presenti nel dataset.
+    \item \textbf{Rilevamento simultaneo o sequenziale}: identificare le anomalie una alla volta oppure tutte insieme espone ai fenomeni di \textbf{swamping} (osservazioni normali classificate erroneamente come outlier) e \textbf{masking} (pi\`u anomalie vicine o compresenti che si schermano reciprocamente rendendo difficile la rilevazione).
+    \item \textbf{Valutazione ed efficienza}: valutare le prestazioni dipende dal fatto che siano o meno disponibili etichette (scenario supervisionato vs non supervisionato). Sul piano computazionale, i modelli basati su classificazione possono essere costosi in addestramento ma rapidi in applicazione, mentre i metodi basati sulla prossimit\`a possono risultare onerosi per la costruzione e l'uso della matrice delle distanze.
+    \item \textbf{Prospettiva globale vs locale}: un'osservazione anomala rispetto all'intero dataset pu\`o risultare normale nel proprio contesto locale (una persona molto alta nella popolazione generale non spicca in una squadra professionistica di pallacanestro), aspetto cruciale quando i dati presentano regioni a diversa densit\`a.
+\end{itemize}
+
+Dato un dataset $D$ e un'osservazione $x$, il problema si formula tipicamente in tre modi: (1) \textbf{identificazione mediante soglia}, cercando tutti i punti $x \in D$ con punteggio $f(x) > t$; (2) \textbf{identificazione delle \textit{top-$n$} anomalie}, selezionando gli $n$ punti di $D$ con i punteggi pi\`u elevati; (3) \textbf{valutazione di una nuova osservazione}, calcolando lo score di un punto di test $x$ rispetto a un dataset $D$ non etichettato ma composto prevalentemente da istanze normali.
+
+A livello algoritmico, la letteratura distingue sei famiglie principali: gli approcci \textbf{model-based} (nel caso non supervisionato, distribuzioni statistiche o cluster da cui le anomalie si discostano o che distorcono; nel caso supervisionato, classificazione delle anomalie come classe rara tramite \textit{ensemble}, \textit{Support Vector Machines} o \textit{Deep Neural Networks}, affrontando un forte sbilanciamento di classe); gli approcci \textbf{proximity-based} (basati sulle distanze tra oggetti); gli approcci \textbf{density-based} (basati sulla densit\`a assoluta o relativa del vicinato); il \textbf{pattern matching} (riconoscimento efficiente di template o profili di eventi atipici noti); e gli \textbf{approcci grafici} come \textit{box plot} (1D) e \textit{scatter plot} (2D), efficaci ma lenti nell'analisi manuale.
+
+% =========================================================================
+% SEZIONE 2: APPROCCI STATISTICI
+% =========================================================================
+\FloatBarrier
+\section{Approcci Statistici al Rilevamento degli Outlier}
+\label{sec:dm-ad-statistical}
+
+\subsection{Modelli Probabilistici e Distribuzione Normale}
+\label{subsec:dm-ad-normal}
+
+Negli approcci statistici si definisce outlier un'osservazione poco probabile rispetto a un modello probabilistico parametrico della distribuzione dei dati (spesso la distribuzione normale). Scelto il modello, un test statistico dipende dalla distribuzione assunta, dai suoi parametri (come media e varianza) e dal numero atteso di outlier legato al limite di confidenza. Nella pratica questo approccio incontra tre ostacoli principali: la distribuzione reale potrebbe non essere nota o presentare \textbf{code pesanti} (\textit{heavy-tailed distribution}), nelle quali valori lontani dal centro compaiono pi\`u spesso del previsto; molti test si applicano soprattutto a dati unidimensionali; infine il dataset pu\`o nascere da una mistura di distribuzioni differenti.
+
+Considerando una \textbf{distribuzione normale standard} $N(0,1)$ (media zero e varianza uno), la compatibilit\`a di un valore $x$ diminuisce man mano che ci si allontana dal centro verso le code. Fissata una soglia positiva $c$ e un livello di probabilit\`a $\alpha$ tale che $P(|X| > c) = \alpha$, si classifica come anomalo un valore che soddisfa $|x| > c$. Aumentando $c$ la regione normale $[-c, c]$ si amplia e $\alpha$ diminuisce; riducendo $c$ aumenta la probabilit\`a di cadere fuori dall'intervallo. Nel caso grafico tipico, la regione centrale raccoglie il $95\%$ dell'area complessiva, mentre le due code contengono il $2.5\%$ ciascuna ($5\%$ totale). Lo stesso principio si applica direttamente agli \textbf{z-score}, misurando la distanza standardizzata dal centro --- un'idea ripresa anche nel test di Grubbs.
+
+\FloatBarrier
+\subsection{Interquartile Range (IQR) e Box Plot}
+\label{subsec:dm-ad-iqr}
+
+L'\textbf{Interquartile Range (IQR)} sfrutta il primo quartile $Q_1$ e il terzo quartile $Q_3$:
+\[
+    \mathrm{IQR} = Q_3 - Q_1,
+\]
+pari all'ampiezza della regione che racchiude il $50\%$ centrale della distribuzione. Indicando la mediana con $M$, una regola diffusa classifica come anomale le osservazioni esterne all'intervallo centrato sulla mediana $[M - 1.5\cdot\mathrm{IQR},\; M + 1.5\cdot\mathrm{IQR}]$, ossia con $x < M - 1.5\cdot\mathrm{IQR}$ oppure $x > M + 1.5\cdot\mathrm{IQR}$.
+
+Applichiamo questa regola al campione ordinato $X = [0, 1, 1, 3, 3, 5, 7, 42]$, assumendo $M = 3$, $Q_1 = 1$ e $Q_3 = 7$. Si ottiene $\mathrm{IQR} = 7 - 1 = 6$, da cui i limiti:
+\[
+    M - 1.5\cdot\mathrm{IQR} = 3 - 9 = -6, \qquad
+    M + 1.5\cdot\mathrm{IQR} = 3 + 9 = 12.
+\]
+L'intervallo ammesso \`e dunque $[-6, 12]$: tutte le osservazioni da $0$ a $7$ rientrano nell'intervallo e risultano normali, mentre $42 > 12$ viene classificato come outlier.
+
+Nel \textbf{box plot} (dove la scatola va da $Q_1$ a $Q_3$ con una linea interna in corrispondenza della mediana $M = Q_2$, e i punti oltre i baffi sono mostrati come cerchi isolati) coesistono due convenzioni non equivalenti per definire i limiti esterni: la regola centrata sulla mediana ($Q_2 \pm 1.5\cdot\mathrm{IQR}$) e la regola basata sui quartili esterni ($Q_1 - 1.5\cdot\mathrm{IQR}$ e $Q_3 + 1.5\cdot\mathrm{IQR}$). Su una distribuzione normale, quest'ultima colloca i quartili a $Q_1 = -0.6745\sigma$ e $Q_3 = 0.6745\sigma$ (quindi $\mathrm{IQR} = 1.349\sigma$) e fissa i limiti a $\pm 2.698\sigma$: la fascia centrale tra $Q_1$ e $Q_3$ contiene il $50\%$ dell'area e ciascuna delle due fasce fino ai limiti esterni contiene circa il $24.65\%$. A titolo di confronto, l'intervallo $[-\sigma, +\sigma]$ basato sulla deviazione standard racchiude il $68.27\%$ centrale, lasciando circa il $15.73\%$ per coda.
+
+\FloatBarrier
+\subsection{Median Absolute Deviation (MAD) e Test di Grubbs}
+\label{subsec:dm-ad-mad-grubbs}
+
+La \textbf{Median Absolute Deviation (MAD)} misura la deviazione tipica dalla mediana $M = \operatorname{median}(X)$ tramite la mediana degli scostamenti assoluti:
+\[
+    \mathrm{MAD} = \operatorname{median}_i\!\left(|X_i - M|\right).
+\]
+Fissato un fattore di scala $k$ (tipicamente $k = 3$), sono considerati outlier i valori esterni all'intervallo $[M - k\cdot\mathrm{MAD},\; M + k\cdot\mathrm{MAD}]$.
+
+Sul campione ordinato $X = [0, 1, 1, 3, 5, 7, 42]$ la mediana \`e $M = 3$. Gli scostamenti assoluti $|X_i - 3|$ valgono rispettivamente $3, 2, 2, 0, 2, 4, 39$; ordinandoli si ottiene $[0, 2, 2, 2, 3, 4, 39]$, la cui mediana \`e $\mathrm{MAD} = 2$. Con $k = 3$ la distanza massima ammessa \`e $3 \cdot 2 = 6$, dando l'intervallo $[-3, 9]$. Anche in questo caso i valori da $0$ a $7$ sono normali mentre $42 > 9$ \`e un outlier. Si noti che i due esempi numerici di IQR e MAD impiegano campioni leggermente diversi (nell'esempio IQR il valore $3$ compare due volte, mentre qui compare una sola volta), per cui i rispettivi intervalli ($[-6, 12]$ e $[-3, 9]$) vanno letti separatamente.
+
+Il \textbf{test di Grubbs} \`e invece un test statistico per dati univariati che assume normalit\`a e rileva \textbf{un singolo outlier alla volta}. L'ipotesi nulla $H_0$ afferma che non sono presenti outlier nei dati, contro l'alternativa $H_A$ che ne sia presente uno. Indicata con $\overline{X}$ la media campionaria, con $s$ la deviazione standard campionaria e con $N$ la numerosit\`a del campione, la statistica di test coincide con il massimo z-score in valore assoluto:
+\[
+    G = \frac{\max_i |X_i - \overline{X}|}{s}.
+\]
+Si rifiuta $H_0$ al livello di significativit\`a $\alpha$ quando $G$ supera la soglia critica:
+\[
+    G > \frac{N - 1}{\sqrt{N}} \sqrt{\frac{t^2_{(\alpha/N,\, N-2)}}{N - 2 + t^2_{(\alpha/N,\, N-2)}}},
+\]
+dove $t$ rappresenta il valore critico superiore della distribuzione $t$ di Student con $N - 2$ gradi di libert\`a (nella formulazione bilaterale associato al livello $\alpha/(2N)$; qui si conserva anche la convenzione grafica del pedice $\alpha/N$). Operativamente si calcolano media e deviazione standard, si individua l'osservazione pi\`u distante dalla media, si valuta $G$ rispetto al valore critico e, in caso di rifiuto di $H_0$, si rimuove l'outlier ripetendo eventualmente il test sulle osservazioni residue.
+
+\FloatBarrier
+\subsection{Outlier Non Estremi e Bilancio degli Approcci Statistici}
+\label{subsec:dm-ad-nonextreme}
+
+Gli approcci statistici appena visti tendono a identificare le anomalie con i \textbf{valori estremi}. Tuttavia un outlier non deve necessariamente essere il minimo o il massimo del dataset. Nella \autoref{fig:dm-ad-nonextreme}, due gruppi densi di punti si addensano intorno a $-1$ e $+1$, mentre una singola osservazione si trova in $x = 0$: pur non essendo un valore estremo, $x = 0$ \`e chiaramente isolata rispetto a entrambi i gruppi. Metodi come l'IQR falliscono in casi simili, perch\'e lo zero ricade comodamente all'interno dell'intervallo centrale.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.78\columnwidth}{!}{%
+\begin{tikzpicture}
+    \draw[->, line width=0.9pt] (-2.8,0) -- (2.8,0) node[right, font=\footnotesize\bfseries] {$x$};
+    \foreach \x/\l in {-1/-1, 0/0, 1/1} {
+        \draw (\x,0.12) -- (\x,-0.12) node[below, font=\footnotesize] {$\l$};
+    }
+    % Gruppo attorno a -1
+    \foreach \x/\y in {-1.35/0.35, -1.2/0.55, -1.05/0.38, -0.9/0.52, -0.78/0.36, -1.15/0.72, -0.95/0.7, -1.0/0.5, -0.82/0.58, -1.28/0.46} {
+        \fill[navy] (\x,\y) circle (2.8pt);
+    }
+    % Gruppo attorno a +1
+    \foreach \x/\y in {0.78/0.36, 0.92/0.54, 1.05/0.38, 1.2/0.56, 1.35/0.35, 0.95/0.72, 1.15/0.7, 1.0/0.5, 0.85/0.58, 1.28/0.46} {
+        \fill[navy] (\x,\y) circle (2.8pt);
+    }
+    % Outlier non estremo x=0
+    \fill[crimson] (0,0.45) circle (3.6pt);
+    \node[font=\footnotesize\bfseries, color=crimson, above=4pt] at (0,0.48) {outlier non estremo ($x=0$)};
+\end{tikzpicture}%
+}
+\caption{Esempio unidimensionale di outlier non estremo: il punto $x=0$ \`e isolato rispetto ai due gruppi attorno a $-1$ e $+1$, ma ricade al centro dell'intervallo globale.}
+\label{fig:dm-ad-nonextreme}
+\end{figure}
+
+La \autoref{tab:dm-ad-stat-proscons} riepiloga vantaggi e limitazioni complessivi degli approcci statistici.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}Y Y@{}}
+\toprule
+\textbf{Vantaggi} & \textbf{Limitazioni} \\
+\midrule
+Solida base matematica. & La distribuzione effettiva dei dati non \`e sempre nota. \\
+Elevata efficienza computazionale in molti casi. & Stimare la distribuzione diventa arduo in alta dimensionalit\`a. \\
+Buoni risultati quando la distribuzione \`e conosciuta. & Media e deviazione standard sono sensibili agli outlier, che possono distorcere i parametri stimati. \\
+\bottomrule
+\end{tabularx}
+\caption{Vantaggi e limitazioni principali degli approcci statistici.}
+\label{tab:dm-ad-stat-proscons}
+\end{table}
+
+% =========================================================================
+% SEZIONE 3: APPROCCI BASATI SULLA DISTANZA
+% =========================================================================
+\FloatBarrier
+\section{Approcci Basati sulla Distanza e Modello \texorpdfstring{$DB(\varepsilon,\pi)$}{DB(epsilon,pi)}}
+\label{sec:dm-ad-distance}
+
+\subsection{Distanza dai Vicini e Comportamento al Variare di \texorpdfstring{$k$}{k} e della Densit\`a}
+\label{subsec:dm-ad-knn}
+
+Gli approcci \textbf{distance-based} assumono che gli oggetti normali risiedano in vicinati densi, mentre gli outlier siano lontani dai propri vicini. Due formulazioni dirette dell'anomaly score $f(x)$ per un punto $x \in D$ sfruttano i $k$ nearest neighbors: la \textbf{distanza dal $k$-esimo vicino pi\`u prossimo} oppure la \textbf{distanza media dai $k$ nearest neighbors}, che considera congiuntamente l'intero vicinato e risulta in genere meno sensibile alla scelta di valori piccoli o grandi di $k$. In entrambi i casi, un punto \`e classificato come outlier quando $f(x) > t$ rispetto a una soglia $t$. Una variante complementare valuta invece la frazione di osservazioni che ricadono oltre una data distanza dal punto analizzato.
+
+Quattro scenari bidimensionali illustrano chiaramente punti di forza e limiti di queste misure:
+\begin{itemize}
+    \item \textbf{1-NN con un singolo outlier}: un unico punto isolato $D$ ha distanza dal primo vicino molto maggiore di quella dei punti interni al gruppo principale e riceve immediatamente lo score pi\`u alto (indicativamente fino a $2$ contro valori intorno a $0.4$ nel cluster).
+    \item \textbf{1-NN con due outlier vicini}: se due punti anomali isolati sono vicini tra loro, ciascuno trova subito l'altro come primo vicino. La distanza dal vicino pi\`u prossimo resta quindi bassa (su una scala ridotta tra $0.05$ e $0.55$), al punto che un punto leggermente periferico del gruppo principale pu\`o ricevere uno score maggiore dei due veri outlier (\textit{masking}).
+    \item \textbf{5-NN con un piccolo cluster anomalo}: aumentando a $k = 5$ in presenza di un gruppetto isolato di cinque anomalie, per trovare il quinto vicino ciascun punto del gruppetto deve raggiungere la regione principale; tutti e cinque ricevono cos\`i score elevati (fino a circa $2$), dimostrando l'importanza di calibrare $k$.
+    \item \textbf{5-NN con regioni a densit\`a differente}: con un cluster rado e un cluster molto denso, un punto $D$ isolato da entrambi riceve score elevato (scala circa $0.2$--$1.8$), mentre un punto $C$ esterno ma prossimo al cluster denso ottiene uno score relativamente basso, inferiore persino a quello di alcuni punti interni al cluster rado. Le distanze assolute faticano dunque a gestire densit\`a variabili.
+\end{itemize}
+
+\FloatBarrier
+\subsection{Modello \texorpdfstring{$DB(\varepsilon,\pi)$}{DB(epsilon,pi)}, Nested Loop Algorithm e Bilancio}
+\label{subsec:dm-ad-db-outlier}
+
+Il modello \textbf{$DB(\varepsilon,\pi)$} di Knorr e Ng~\cite{knorr1997} formalizza il concetto di isolamento tramite due parametri: un raggio $\varepsilon$ che definisce il vicinato (\textit{range-query with radius $\varepsilon$}) e una soglia $\pi$ che rappresenta la frazione (o percentuale) massima di osservazioni ammesse entro tale raggio perch\'e un punto sia anomalo. Dato il dataset $DB$:
+\[
+    \mathrm{OutlierSet}(\varepsilon, \pi) = \left\{\, p \;\middle|\; \frac{\mathrm{Card}(\{q \in DB \mid \mathrm{dist}(p, q) < \varepsilon\})}{\mathrm{Card}(DB)} \le \pi \,\right\}.
+\]
+Geometricamente, un punto isolato circondato da una sfera di raggio $\varepsilon$ quasi vuota soddisfa facilmente il vincolo e viene etichettato come outlier. Per coerenza implementativa occorre stabilire chiaramente se $p$ sia escluso o meno dal conteggio del proprio vicinato.
+
+Il calcolo avviene tramite il \textbf{Nested Loop Algorithm}: per ogni punto $p$ si scorrono gli altri punti contando quanti cadono entro distanza $\varepsilon$ e confrontando il conteggio con la soglia $\pi \cdot n$ (dove $n = \mathrm{Card}(DB)$). Poich\'e gli oggetti normali possiedono tipicamente molti vicini, il ciclo interno pu\`o interrompersi anticipatamente non appena viene superato il numero di vicini sufficiente a escludere l'anomalia (prestando attenzione al caso limite $\le \pi$, per cui l'uguaglianza esatta appartiene ancora agli outlier). Nel caso pessimo il costo resta quadratico $O(n^2)$, ma grazie all'arresto anticipato il tempo pratico cresce in modo molto pi\`u favorevole, spesso quasi lineare nei casi tipici. La \autoref{tab:dm-ad-dist-proscons} riassume pregi e limiti degli approcci basati sulla distanza.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}Y Y@{}}
+\toprule
+\textbf{Vantaggi} & \textbf{Limitazioni} \\
+\midrule
+Semplicit\`a concettuale e di implementazione. & Costo computazionale potenzialmente pari a $O(n^2)$. \\
+ & Sensibilit\`a alla scelta dei parametri ($k$, $\varepsilon$, $\pi$). \\
+ & Sensibilit\`a alle variazioni di densit\`a tra cluster. \\
+ & Minore significativit\`a delle distanze in alta dimensionalit\`a. \\
+\bottomrule
+\end{tabularx}
+\caption{Vantaggi e limitazioni degli approcci basati sulla distanza.}
+\label{tab:dm-ad-dist-proscons}
+\end{table}
+
+% =========================================================================
+% SEZIONE 4: APPROCCI BASATI SULLA DENSITA
+% =========================================================================
+\FloatBarrier
+\section{Approcci Basati sulla Densit\`a: Densit\`a Relativa e Local Outlier Factor (LOF)}
+\label{sec:dm-ad-density}
+
+\subsection{Densit\`a Assoluta, Densit\`a Relativa Media e Algoritmo a Due Passaggi}
+\label{subsec:dm-ad-relative-density}
+
+Gli approcci \textbf{density-based} valutano se un punto risieda in una regione meno densa rispetto al contesto circostante. Nella formulazione pi\`u semplice, l'outlier score coincide con il reciproco della densit\`a attorno all'oggetto, dove quest'ultima pu\`o essere stimata come inverso della distanza dal $k$-esimo vicino, inverso della distanza media dai $k$ nearest neighbors oppure secondo la definizione impiegata da DBSCAN. Tuttavia la sola densit\`a assoluta fallisce di fronte a cluster con densit\`a molto diverse (\autoref{fig:dm-ad-density-problem}): non \`e possibile scegliere $\varepsilon$ e $\pi$ in modo da rilevare $o_2$ (separato dal cluster denso $C_2$) senza etichettare come anomalo anche un punto normale $q$ appartenente al cluster rado $C_1$; analogamente, la $k$-NN distance di $q$ pu\`o risultare maggiore di quella di $o_2$.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.76\columnwidth}{!}{%
+\begin{tikzpicture}[scale=0.95]
+    % Cluster C1 rado
+    \draw[dashed, navy!70, fill=navy!6] (2.0,2.2) circle (1.55cm);
+    \node[font=\footnotesize\bfseries, color=navy] at (2.0,4.0) {$C_1$ (bassa densit\`a)};
+    \foreach \x/\y in {1.1/1.8, 1.8/1.3, 2.7/1.6, 2.9/2.6, 1.5/2.9, 2.2/2.3, 1.2/2.5} {
+        \fill[navy] (\x,\y) circle (2.4pt);
+    }
+    \fill[darkgreen] (2.95,1.95) circle (3.2pt);
+    \node[font=\footnotesize\bfseries, color=darkgreen!80!black, right] at (3.02,1.95) {$q$};
+
+    % Cluster C2 denso
+    \draw[dashed, navy!70, fill=navy!10] (6.3,2.2) circle (0.85cm);
+    \node[font=\footnotesize\bfseries, color=navy] at (6.3,3.35) {$C_2$ (alta densit\`a)};
+    \foreach \x/\y in {6.0/2.0, 6.2/2.2, 6.4/2.1, 6.1/2.4, 6.5/2.4, 6.3/1.85, 6.6/2.15, 5.95/2.35, 6.35/2.6, 6.25/2.05, 6.48/1.98, 6.15/2.22} {
+        \fill[navy] (\x,\y) circle (2.2pt);
+    }
+
+    % Outlier o1 (isolato globale)
+    \fill[crimson] (4.3,4.0) circle (3.2pt);
+    \node[font=\footnotesize\bfseries, color=crimson, right] at (4.38,4.0) {$o_1$};
+
+    % Outlier o2 (locale vicino a C2)
+    \fill[crimson] (5.05,1.45) circle (3.2pt);
+    \node[font=\footnotesize\bfseries, color=crimson, left] at (4.98,1.45) {$o_2$};
+\end{tikzpicture}%
+}
+\caption{Motivazione della densit\`a relativa: il punto $q$ \`e coerente con il cluster rado $C_1$, mentre $o_2$ \`e un outlier locale rispetto al cluster denso $C_2$, pur trovandosi a distanza inferiore ai suoi vicini rispetto a $q$.}
+\label{fig:dm-ad-density-problem}
+\end{figure}
+
+La soluzione consiste nel passare alla \textbf{densit\`a relativa}~\cite{tan2018}. Indicato con $N(x,k)$ l'insieme dei $k$ nearest neighbors di $x$, la densit\`a del punto e la \textbf{average relative density} sono definite rispettivamente come:
+\begin{align*}
+    \mathrm{density}(x,k) &= \left(\frac{\sum_{y \in N(x,k)} \mathrm{distance}(x,y)}{|N(x,k)|}\right)^{-1}, \\
+    \mathrm{average\ relative\ density}(x,k) &= \frac{\mathrm{density}(x,k)}{\dfrac{\sum_{y \in N(x,k)} \mathrm{density}(y,k)}{|N(x,k)|}}.
+\end{align*}
+Un valore prossimo a $1$ indica che $x$ ha la stessa densit\`a media dei suoi vicini; un valore maggiore di $1$ segnala una densit\`a pi\`u elevata; un valore molto inferiore a $1$ individua un punto relativamente isolato rispetto al proprio contesto locale. (Questo orientamento \`e opposto a quello usato dal LOF, nel quale invece valori grandi indicano anomalie.) Il calcolo procede naturalmente in due passaggi su tutto il dataset: prima si determinano $N(x,k)$ e $\mathrm{density}(x,k)$ per ogni punto $x$; solo nel secondo passaggio, disponendo gi\`a delle densit\`a dei vicini, si calcola l'$\mathrm{average\ relative\ density}(x,k)$ come outlier score.
+
+\FloatBarrier
+\subsection{Local Outlier Factor (LOF) e Bilancio degli Approcci Basati sulla Densit\`a}
+\label{subsec:dm-ad-lof}
+
+Il \textbf{Local Outlier Factor (LOF)}, introdotto da Breunig et al.~\cite{breunig2000} tra il 1999 e il 2000, affronta sistematicamente il problema delle densit\`a variabili confrontando la densit\`a locale di ogni punto $p$ con quella dei suoi $k$ vicini pi\`u prossimi, riuscendo cos\`i a rilevare sia outlier globali isolati sia outlier locali prossimi a cluster molto densi.
+
+Il primo elemento del metodo \`e la \textbf{reachability distance}, che introduce uno smoothing per evitare stime instabili dovute a punti quasi coincidenti:
+\[
+    \mathrm{reach\text{-}dist}_k(p, o) = \max\left\{\, k\text{-}\mathrm{distance}(o),\; \mathrm{dist}(p, o) \,\right\},
+\]
+dove $k\text{-}\mathrm{distance}(o)$ \`e la distanza di $o$ dal suo $k$-esimo vicino. Come illustra la \autoref{fig:dm-ad-reach-dist}, se $p_1$ cade all'interno del raggio $k\text{-}\mathrm{distance}(o)$ attorno a $o$, la sua reachability distance viene fissata a $k\text{-}\mathrm{distance}(o)$; se invece $p_2$ si trova all'esterno, si mantiene la distanza effettiva $\mathrm{dist}(p_2, o)$.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.68\columnwidth}{!}{%
+\begin{tikzpicture}[scale=1.0]
+    % Cerchio k-distance(o)
+    \draw[dashed, navy, line width=1pt, fill=navy!6] (0,0) circle (1.7cm);
+    \fill[navy] (0,0) circle (3pt) node[below left, font=\footnotesize\bfseries] {$o$};
+    \draw[->, navy, thin] (0,0) -- (1.2,1.2) node[midway, above left, font=\scriptsize] {$k\text{-}\mathrm{dist}(o)$};
+
+    % Punto p1 interno
+    \fill[darkgreen] (-0.85,0.45) circle (3pt) node[above, font=\footnotesize\bfseries, color=darkgreen!80!black] {$p_1$};
+    \draw[dotted, darkgreen, line width=0.9pt] (0,0) -- (-0.85,0.45);
+    \node[font=\scriptsize, align=center, color=darkgreen!80!black] at (-1.55,-1.1) {$\mathrm{reach\text{-}dist}_k(p_1,o)$\\$= k\text{-}\mathrm{dist}(o)$};
+
+    % Punto p2 esterno
+    \fill[crimson] (2.95,0.65) circle (3pt) node[above, font=\footnotesize\bfseries, color=crimson] {$p_2$};
+    \draw[crimson, line width=1pt] (0,0) -- (2.95,0.65);
+    \node[font=\scriptsize, align=center, color=crimson] at (2.8,-0.55) {$\mathrm{reach\text{-}dist}_k(p_2,o)$\\$= \mathrm{dist}(p_2,o)$};
+\end{tikzpicture}%
+}
+\caption{Interpretazione geometrica della \textit{reachability distance}: punti interni al cerchio di raggio $k\text{-}\mathrm{distance}(o)$ vengono smorzati al valore del raggio ($p_1$), mentre i punti esterni conservano la distanza reale ($p_2$).}
+\label{fig:dm-ad-reach-dist}
+\end{figure}
+
+A partire da queste distanze si calcola la \textbf{local reachability density} di $p$ come reciproco della reachability distance media verso il proprio vicinato $kNN(p)$:
+\[
+    \mathrm{lrd}_k(p) = \left(\frac{\sum_{o \in kNN(p)} \mathrm{reach\text{-}dist}_k(p, o)}{\mathrm{Card}(kNN(p))}\right)^{-1}.
+\]
+Infine, il \textbf{Local Outlier Factor} di $p$ \`e la media dei rapporti tra la densit\`a locale di ciascun vicino $o$ e quella del punto $p$:
+\[
+    \mathrm{LOF}_k(p) = \frac{\sum_{o \in kNN(p)} \dfrac{\mathrm{lrd}_k(o)}{\mathrm{lrd}_k(p)}}{\mathrm{Card}(kNN(p))}.
+\]
+Se $p$ ha densit\`a simile ai suoi vicini si ottiene $\mathrm{LOF}_k(p) \approx 1$; se \`e pi\`u denso dei vicini $\mathrm{LOF}_k(p) < 1$; se invece \`e sensibilmente meno denso del contesto locale si ha $\mathrm{LOF}_k(p) > 1$. Gli outlier coincidono quindi con i punti caratterizzati dai valori di LOF pi\`u elevati (senza che esista una soglia universale valida per ogni dataset). La procedura completa segue sei passi: determinazione dei $k$ vicini, calcolo delle $k$-distance, calcolo delle reachability distance, calcolo delle local reachability density, calcolo dei rapporti medi LOF e selezione dei punteggi maggiori. I vantaggi e i limiti principali degli approcci basati sulla densit\`a sono sintetizzati nella \autoref{tab:dm-ad-dens-proscons}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}Y Y@{}}
+\toprule
+\textbf{Vantaggi} & \textbf{Limitazioni} \\
+\midrule
+Semplicit\`a concettuale e capacit\`a di rilevare outlier locali anche con densit\`a differenti. & Costo computazionale potenzialmente pari a $O(n^2)$. \\
+ & Sensibilit\`a alla scelta dei parametri (es. $k$). \\
+ & Minore significativit\`a della densit\`a in spazi ad alta dimensionalit\`a. \\
+\bottomrule
+\end{tabularx}
+\caption{Vantaggi e limitazioni degli approcci basati sulla densit\`a.}
+\label{tab:dm-ad-dens-proscons}
+\end{table}
+
+% =========================================================================
+% SEZIONE 5: CLUSTERING-BASED E SINTESI COMPARATIVA
+% =========================================================================
+\FloatBarrier
+\section{Approcci Basati sul Clustering e Sintesi Comparativa dell'Anomaly Detection}
+\label{sec:dm-ad-clustering-summary}
+
+\subsection{Outlier nel Clustering: Prototipi, Densit\`a e Grafi}
+\label{subsec:dm-ad-clustering}
+
+Algoritmi di clustering come \textbf{DBSCAN} e \textbf{OPTICS} non assegnano necessariamente tutti i punti a un cluster, isolando esplicitamente un insieme di punti classificati come rumore che possono essere esaminati come candidati outlier. Tuttavia considerare gli outlier un semplice sottoprodotto del clustering comporta un rischio: questi algoritmi nascono per individuare gruppi coerenti, non anomalie. Di conseguenza, un insieme abbastanza numeroso di osservazioni anomale simili tra loro pu\`o essere riconosciuto come un cluster a s\'e stante e sfuggire al rilevamento. Inoltre gli stessi outlier possono alterare la forma e il numero dei cluster estratti.
+
+In generale, un oggetto \`e un \textbf{clustering-based outlier} quando non appartiene in modo sufficientemente forte ad alcun cluster. Il significato preciso di appartenenza dipende dal paradigma adottato:
+\begin{itemize}
+    \item \textbf{Prototype-based clustering}: \`e anomalo un punto troppo distante dai centri o prototipi di tutti i cluster.
+    \item \textbf{Density-based clustering}: \`e anomalo un punto collocato in una regione di densit\`a troppo bassa per entrare in un cluster (come nel rumore di DBSCAN).
+    \item \textbf{Graph-based clustering}: \`e anomalo un nodo troppo debolmente connesso alle strutture individuate nel grafo.
+\end{itemize}
+
+Il principale vantaggio di questa famiglia \`e la semplicit\`a unita alla possibilit\`a di riutilizzare numerosi algoritmi di clustering esistenti; tra le limitazioni figurano invece la difficolt\`a di scegliere la tecnica adatta, la determinazione del numero di cluster (quando richiesto) e la possibile distorsione dei cluster indotta dalla presenza degli outlier.
+
+\FloatBarrier
+\subsection{Quadro Comparativo dei Paradigmi di Anomaly Detection}
+\label{subsec:dm-ad-comparison}
+
+Le famiglie esaminate poggiano su ipotesi differenti, possono restituire etichette binarie oppure punteggi continui e operare su scala globale o locale (\autoref{tab:dm-ad-summary}). Non sorprende quindi che metodi diversi possano produrre risultati discordanti sullo stesso dataset; non esiste ancora un confronto complessivo e definitivo capace di stabilire la superiorit\`a universale di un singolo approccio~\cite{tan2018}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}l Y@{}}
+\toprule
+\textbf{Approccio} & \textbf{Principio utilizzato} \\
+\midrule
+Statistical-based & Compatibilit\`a con una distribuzione o con una regione statistica attesa. \\
+Distance-based & Distanza e isolamento rispetto alle altre osservazioni. \\
+Density-based & Densit\`a assoluta oppure relativa rispetto al vicinato. \\
+Clustering-based & Grado di appartenenza alle strutture di clustering individuate. \\
+Classification-based & Classificazione supervisionata, trattando le anomalie come classe rara. \\
+Pattern matching & Corrispondenza con profili o template di eventi atipici noti. \\
+\bottomrule
+\end{tabularx}
+\caption{Quadro sintetico dei principali paradigmi di Anomaly Detection.}
+\label{tab:dm-ad-summary}
+\end{table}
+
+% =========================================================================
+% PARTE II: RESPONSIBLE ARTIFICIAL INTELLIGENCE E DATA PRIVACY
+% =========================================================================
+\FloatBarrier
+\section{Big Data, Intelligenza Artificiale e Responsabilit\`a del Data Scientist}
+\label{sec:dm-rai-bigdata}
+
+\subsection{Tracce Digitali e Opportunit\`a dei Big Data nel Settore Sanitario}
+\label{subsec:dm-rai-healthcare}
+
+Ogni attivit\`a quotidiana --- uso di smartphone, connessioni Wi-Fi, GPS, applicazioni di navigazione, e-mail, social network, pagamenti con carta, acquisti e lettura di codici a barre --- genera continuamente tracce digitali. L'analisi dei Big Data nasce per rispondere a due domande: come gestire questa mole di informazioni e come estrarne valore aggiunto per comprendere fenomeni e supportare decisioni.
+
+Il \textbf{settore sanitario} offre un esempio emblematico dell'incontro tra Big Data e intelligenza artificiale, affiancando alle fonti tradizionali una nuova generazione di dati comportamentali e ambientali (\autoref{tab:dm-rai-health-sources}). Come sottolineato da Eric Topol in \textit{Deep Medicine}~\cite{topol2019}, l'integrazione di queste fonti apre cinque grandi opportunit\`a: la \textbf{medicina personalizzata} (interventi modellati sulle caratteristiche del singolo paziente), l'\textbf{accelerazione del triage}, la \textbf{predizione di diagnosi per patologie complesse}, la realizzazione di \textbf{sistemi di supporto alle decisioni} e l'\textbf{ottimizzazione dei programmi di prevenzione}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}l Y Y@{}}
+\toprule
+\textbf{Tipologia} & \textbf{Fonte} & \textbf{Informazioni considerate} \\
+\midrule
+Tradizionali & Vaccinazioni & Informazioni relative alle vaccinazioni. \\
+Tradizionali & Documentazione clinica & Note cliniche, prescrizioni mediche e dossier farmaceutici. \\
+Tradizionali & Prenotazioni mediche & Prenotazioni delle prestazioni sanitarie. \\
+Tradizionali & Assicurazioni sanitarie & Dati assicurativi e certificati sanitari. \\
+Tradizionali & Omics data & Dati omici. \\
+\midrule
+Nuove fonti & Smartphone & App per la salute, posizioni GPS, viaggi e spostamenti. \\
+Nuove fonti & Smartwatch & Attivit\`a fisica, pressione sanguigna, battito cardiaco, sonno. \\
+Nuove fonti & Acquisti & Possibili allergie e abitudini alimentari. \\
+Nuove fonti & Social media & Segnali legati a salute mentale e interazioni sociali. \\
+Nuove fonti & Motori di ricerca & Query relative a condizioni di salute. \\
+\bottomrule
+\end{tabularx}
+\caption{Fonti tradizionali e nuove fonti digitali di dati potenzialmente rilevanti per l'analisi sanitaria.}
+\label{tab:dm-rai-health-sources}
+\end{table}
+
+\FloatBarrier
+\subsection{Sistema di IA, Intelligenza Collettiva e Responsabilit\`a del Data Scientist}
+\label{subsec:dm-rai-ai-definition}
+
+Una definizione operativa di \textbf{sistema di intelligenza artificiale} (richiamata dall'Articolo 3 dell'AI Act) si basa su tre elementi: il sistema riceve \textbf{dati e input} da macchine o esseri umani; elabora tali input tramite \textbf{apprendimento, ragionamento o modellazione} (includendo Machine Learning, Deep Learning e metodi statistici) per inferire come raggiungere obiettivi stabiliti dall'uomo; infine produce \textbf{output} --- \textit{content}, \textit{predictions}, \textit{recommendations} o \textit{decisions} --- capaci di influenzare gli ambienti con cui interagisce:
+\begin{align*}
+    \text{Dati e input}
+    &\;\longrightarrow\;
+    \text{Apprendimento, ragionamento o modellazione} \\
+    &\;\longrightarrow\;
+    \text{Output}
+    \;\longrightarrow\;
+    \text{Influenza sull'ambiente}.
+\end{align*}
+
+Molti sistemi moderni apprendono da milioni di esempi generati dalle persone, valorizzando l'\textbf{intelligenza collettiva} (\textit{Collective Intelligence}) sedimentata nei dati. Strumenti come Artificial Intelligence, Big Data Analytics e Social Mining agiscono come un microscopio puntato sulle societ\`a umane per misurarne, comprenderne ed eventualmente predirne il comportamento. Proprio questa capacit\`a amplia la responsabilit\`a del Data Scientist: non bastano competenze tecniche, ma occorre valutare costantemente le implicazioni etiche, legali e l'impatto sociale dei sistemi sviluppati.
+
+% =========================================================================
+% SEZIONE 7: HUMAN-CENTRIC AI, TRUSTWORTHY AI E DATA SCIENCE LIFE CYCLE
+% =========================================================================
+\FloatBarrier
+\section{Human-Centric AI, Trustworthy AI e Ciclo di Vita della Data Science}
+\label{sec:dm-rai-trustworthy}
+
+\subsection{Trustworthy AI: I Tre Pilastri e i Sette Requisiti}
+\label{subsec:dm-rai-seven-reqs}
+
+La prospettiva \textbf{human-centric} considera l'intelligenza artificiale un mezzo e non un fine: l'obiettivo non \`e la sola sofisticazione tecnologica, ma la costruzione di una \textbf{Trustworthy AI} (intelligenza artificiale affidabile) orientata al bene delle persone. Essa poggia su tre pilastri complementari:
+\begin{itemize}
+    \item \textbf{Lawful AI}: piena conformit\`a alle leggi e alle regolamentazioni applicabili.
+    \item \textbf{Ethical AI}: rispetto dei principi e dei valori etici, oltre il mero adempimento legale.
+    \item \textbf{Robust AI}: funzionamento sicuro, protetto e affidabile tanto sul piano tecnico quanto su quello sociale, con salvaguardie contro danni non intenzionali.
+\end{itemize}
+
+Sul piano operativo, questi tre pilastri si traducono in \textbf{sette requisiti interconnessi} (\autoref{fig:dm-rai-trustworthy}), da valutare e monitorare continuamente lungo l'intero ciclo di vita del sistema:
+\begin{enumerate}
+    \item \textbf{Human agency and oversight}: rispetto dei diritti fondamentali, capacit\`a decisionale e d'azione dell'uomo (\textit{human agency}) e supervisione umana (\textit{human oversight}).
+    \item \textbf{Technical robustness and safety}: resilienza agli attacchi, sicurezza (\textit{safety}), accuratezza, affidabilit\`a e riproducibilit\`a.
+    \item \textbf{Privacy and data governance}: privacy e protezione dei dati, qualit\`a e integrit\`a dei dataset, gestione controllata dell'accesso.
+    \item \textbf{Transparency}: tracciabilit\`a (\textit{traceability}) dei dati e dei processi e spiegabilit\`a (\textit{explainability}) delle decisioni prodotte.
+    \item \textbf{Diversity, non-discrimination and fairness}: prevenzione dei bias ingiusti, accessibilit\`a, \textit{universal design} e partecipazione degli stakeholder.
+    \item \textbf{Societal and environmental well-being}: sostenibilit\`a ambientale, impatto sociale e tutela della societ\`a e della democrazia.
+    \item \textbf{Accountability}: minimizzazione e segnalazione degli impatti negativi, auditabilit\`a e gestione trasparente dei compromessi (\textit{trade-off}) tra requisiti differenti.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.82\columnwidth}{!}{%
+\begin{tikzpicture}[
+    center/.style={draw=navy, fill=navy!10, circle, minimum size=2.4cm, align=center, font=\footnotesize\bfseries, line width=1.2pt},
+    req/.style={draw=darkgreen, fill=codebackground, rounded corners=4pt, align=center, font=\scriptsize\bfseries, inner sep=4pt, minimum width=2.85cm, line width=0.9pt},
+    priv/.style={draw=crimson, fill=crimson!10, rounded corners=4pt, align=center, font=\scriptsize\bfseries, inner sep=4pt, minimum width=2.85cm, line width=1.2pt}
+]
+    \node[center] (c) {Valutazione\\continua nel\\ciclo di vita\\dell'IA};
+
+    \node[req]  (r1) at (90:3.65cm)   {1. Human agency\\and oversight};
+    \node[req]  (r2) at (39:3.65cm)   {2. Technical\\robustness \& safety};
+    \node[priv] (r3) at (-13:3.65cm)  {3. Privacy and\\data governance};
+    \node[req]  (r4) at (-64:3.65cm)  {4. Transparency};
+    \node[req]  (r5) at (-116:3.65cm) {5. Diversity, non-\\discr. \& fairness};
+    \node[req]  (r6) at (-167:3.65cm) {6. Societal \& env.\\well-being};
+    \node[req]  (r7) at (141:3.65cm)  {7. Accountability};
+    \foreach \i in {1,2,3,4,5,6,7} {
+        \draw[gray!60, thick] (c) -- (r\i);
+    }
+    % Anello esterno di interconnessione
+    \foreach \a/\b in {1/2, 2/3, 3/4, 4/5, 5/6, 6/7, 7/1} {
+        \draw[gray!50, dashed, thick] (r\a) -- (r\b);
+    }
+\end{tikzpicture}%
+}
+\caption{I sette requisiti interconnessi della Trustworthy AI attorno alla valutazione continua nel ciclo di vita. Il requisito di \textit{Privacy and data governance} \`e evidenziato come focus delle sezioni successive.}
+\label{fig:dm-rai-trustworthy}
+\end{figure}
+
+L'intera architettura europea --- fondata sull'integrazione tra \textbf{General Data Protection Regulation (GDPR)} e \textbf{AI Act} --- persegue un bilanciamento costante tra \textbf{AI Innovation} e tutela dei \textbf{Human Rights}.
+
+\FloatBarrier
+\subsection{Data Science Life Cycle}
+\label{subsec:dm-rai-ds-lifecycle}
+
+Le scelte etiche e di governance non riguardano un solo istante, ma accompagnano l'intero \textbf{Data Science Life Cycle} (\autoref{fig:dm-rai-ds-lifecycle}), un processo iterativo e circolare composto da sette fasi: \textit{Business Understanding}, \textit{Data Collection}, \textit{Data Preparation}, \textit{Exploratory Data Analysis}, \textit{Modelling}, \textit{Model Evaluation} e \textit{Model Deployment}. I risultati ottenuti in fase di rilascio possono riportare ciclicamente all'analisi degli obiettivi iniziali. Nel seguito ci concentriamo in particolare sul requisito di \textbf{Privacy and Data Governance}.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.82\columnwidth}{!}{%
+\begin{tikzpicture}[
+    st/.style={draw=navy, fill=codebackground, rounded corners=4pt, align=center, font=\scriptsize\bfseries, minimum width=2.45cm, minimum height=0.85cm, line width=0.9pt},
+    arr/.style={->, >=stealth, line width=1pt, color=navy}
+]
+    \node[st] (p1) at (90:2.8cm) {1. Business\\Understanding};
+    \node[st] (p2) at (38.6:2.8cm) {2. Data\\Collection};
+    \node[st] (p3) at (-12.8:2.8cm) {3. Data\\Preparation};
+    \node[st] (p4) at (-64.3:2.8cm) {4. Exploratory\\Data Analysis};
+    \node[st] (p5) at (-115.7:2.8cm) {5. Modelling};
+    \node[st] (p6) at (-167.1:2.8cm) {6. Model\\Evaluation};
+    \node[st] (p7) at (141.4:2.8cm) {7. Model\\Deployment};
+
+    \draw[arr] (p1) -- (p2);
+    \draw[arr] (p2) -- (p3);
+    \draw[arr] (p3) -- (p4);
+    \draw[arr] (p4) -- (p5);
+    \draw[arr] (p5) -- (p6);
+    \draw[arr] (p6) -- (p7);
+    \draw[arr] (p7) -- (p1);
+
+    \node[font=\footnotesize\bfseries, color=crimson, align=center] at (0,0) {Privacy \&\\Data Governance\\lungo l'intero ciclo};
+\end{tikzpicture}%
+}
+\caption{Ciclo di vita iterativo della Data Science in sette fasi.}
+\label{fig:dm-rai-ds-lifecycle}
+\end{figure}
+
+% =========================================================================
+% SEZIONE 8: FONDAMENTI DI DATA PRIVACY E QUADRO NORMATIVO EUROPEO
+% =========================================================================
+\FloatBarrier
+\section{Fondamenti di Data Privacy e Quadro Normativo Europeo}
+\label{sec:dm-rai-privacy-law}
+
+\subsection{Fonti di Dati Sensibili, Condivisione Aggregata ed Evoluzione Normativa}
+\label{subsec:dm-rai-privacy-sources-echr}
+
+I problemi di \textbf{Data Privacy} sorgono ogni volta che si raccolgono e conservano informazioni --- digitali o meno --- riconducibili in modo univoco a individui. Tra le principali fonti interessate rientrano i dati sanitari (\textit{healthcare records}), la giustizia penale (\textit{criminal justice}), le istituzioni e transazioni finanziarie, i tratti biologici (come il materiale genetico), i registri anagrafici e geografici, i servizi di geolocalizzazione e la navigazione web (ad esempio tramite cookie persistenti).
+
+La sfida centrale consiste nel consentire la condivisione utile dei dati proteggendo l'identit\`a delle persone. Nel caso di cartelle cliniche raccolte dagli ospedali di un distretto, condividere direttamente record individuali esporrebbe i pazienti; una pratica diffusa consiste quindi nel pubblicare i dati in \textbf{forma aggregata}, una strategia orientata a ridurre il rischio di identificazione (pur senza garantire automaticamente l'anonimato in qualsiasi scenario).
+
+Dal punto di vista legale si distinguono tre macro-ambiti --- legislazione statunitense, europea (che comprende anche le normative nazionali come quella italiana e il GDPR) e regolamentazioni transnazionali --- con l'Europa caratterizzata da una tutela particolarmente forte e attiva. Il caposaldo storico \`e l'\textbf{Articolo 8 della Convenzione europea dei diritti dell'uomo (ECHR)}, che tutela il diritto al rispetto della vita privata, della vita familiare, del domicilio e della corrispondenza. La Corte europea dei diritti dell'uomo ne ha esteso la portata a casi quali la raccolta di dati per il censimento ufficiale, la registrazione di impronte digitali e foto di polizia, la raccolta di dati medici o spese personali e l'adozione di sistemi di identificazione personale.
+
+L'evoluzione normativa dell'Unione europea si articola in due epoche:
+\begin{itemize}
+    \item \textbf{1995--2018 --- Data Protection Directive (95/46/EC)}: adottata nel 1995 (da recepire entro fine 1998) per armonizzare le leggi nazionali, fondata su \textbf{otto principi di buona pratica} per chiunque tratti dati personali: trattamento corretto e lecito; finalit\`a limitate; adeguatezza, rilevanza e non eccessivit\`a; accuratezza; limitazione della conservazione; rispetto dei diritti dell'interessato; sicurezza; limitazione dei trasferimenti verso Paesi privi di protezione adeguata.
+    \item \textbf{Dal 2018 --- General Data Protection Regulation (GDPR, Regolamento UE 2016/679)}: segna il passaggio da una direttiva a un regolamento direttamente applicabile.
+\end{itemize}
+
+% =========================================================================
+% SEZIONE 9: CONCETTI CHIAVE DEL GDPR
+% =========================================================================
+\FloatBarrier
+\section{Concetti Chiave del GDPR: Dati, Trattamento, Ruoli e Sicurezza}
+\label{sec:dm-rai-gdpr-concepts}
+
+\subsection{Dati Personali, Dati Sensibili e Operazioni di Trattamento}
+\label{subsec:dm-rai-personal-data}
+
+Un \textbf{dato personale} \`e qualsiasi informazione relativa a una persona fisica identificata o identificabile, direttamente oppure indirettamente, tramite un identificativo o fattori specifici della sua identit\`a fisica, fisiologica, mentale, economica, culturale o sociale (\autoref{tab:dm-rai-personal-cats}). L'identificabilit\`a pu\`o dunque emergere anche da tracce tecniche o comportamentali prive di nome e cognome.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}l Y@{}}
+\toprule
+\textbf{Categoria} & \textbf{Esempi} \\
+\midrule
+Identificativi e contatti & Nomi, indirizzi e-mail, numeri di telefono. \\
+Identit\`a online & Immagini del profilo, identificativi social, URL dei profili. \\
+Informazioni tecniche & Log di siti web, indirizzi IP, \textit{user agent}, ID dei dispositivi. \\
+Tracciamento & Cookie e tag RFID (\textit{Radiofrequency Identification}). \\
+Registrazioni & Registrazioni audio e video degli utenti. \\
+Informazioni finanziarie & Numeri di conto bancario e dati di carte di credito. \\
+Posizione & Dati di geolocalizzazione. \\
+Occupazione & Dati su dipendenti attuali o precedenti. \\
+Caratteristiche personali & Identificativi fisici, fisiologici, genetici, mentali, economici, culturali o sociali. \\
+\bottomrule
+\end{tabularx}
+\caption{Principali categorie di dati personali.}
+\label{tab:dm-rai-personal-cats}
+\end{table}
+
+All'interno dei dati personali si distinguono i \textbf{Sensitive Personal Data} (categorie particolari), che esigono tutele supplementari: origine razziale o etnica, opinioni politiche, convinzioni religiose o filosofiche; appartenenza sindacale; informazioni relative alla salute; dati genetici e dati biometrici; vita sessuale e orientamento sessuale.
+
+Il \textbf{trattamento dei dati personali} (\textit{Data Processing}) comprende qualsiasi operazione, automatizzata o manuale, svolta su dati personali: non solo l'analisi, ma anche raccolta, registrazione, conservazione, adattamento, alterazione, recupero, consultazione, utilizzo, trasmissione, diffusione, messa a disposizione, strutturazione, profilazione e monitoraggio, limitazione o blocco, cifratura e anonimizzazione, trasferimento, cancellazione e distruzione.
+
+\FloatBarrier
+\subsection{Data Controller, Data Processor, GDPR, Pseudonimizzazione e Data Breach}
+\label{subsec:dm-rai-roles-gdpr}
+
+La responsabilit\`a del trattamento ruota intorno a due figure distinte (\autoref{tab:dm-rai-controller-processor}): il \textbf{Data Controller} (titolare) stabilisce perch\'e e come i dati vengono trattati e risponde della conformit\`a; il \textbf{Data Processor} (responsabile) esegue operazioni per conto del titolare attenendosi alle istruzioni ricevute e proteggendo i dati.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}l Y Y@{}}
+\toprule
+\textbf{Aspetto} & \textbf{Data Controller (Titolare)} & \textbf{Data Processor (Responsabile)} \\
+\midrule
+Ruolo & Determina perch\'e e come i dati sono trattati. & Opera per conto del titolare. \\
+Finalit\`a e mezzi & Li definisce. & Segue le istruzioni ricevute. \\
+Responsabilit\`a & Garantisce la conformit\`a del trattamento. & Protegge i dati e rispetta le istruzioni. \\
+\bottomrule
+\end{tabularx}
+\caption{Confronto tra i ruoli di \textit{Data Controller} e \textit{Data Processor}.}
+\label{tab:dm-rai-controller-processor}
+\end{table}
+
+Il \textbf{GDPR} (Regolamento UE 2016/679), applicabile dal \textbf{25 maggio 2018} dopo un periodo di transizione di due anni, non richiede leggi nazionali di recepimento come avveniva per le direttive, creando cos\`i un quadro uniforme tra gli Stati membri. I suoi due obiettivi fondamentali sono restituire a cittadini e residenti il controllo sui propri dati personali e semplificare il contesto regolamentare per le attivit\`a economiche internazionali.
+
+Due ulteriori nozioni tecniche risultano centrali nel regolamento:
+\begin{itemize}
+    \item \textbf{Pseudonimizzazione} (\textit{Pseudonymisation}): trattamento dei dati tale da impedire l'attribuzione a uno specifico interessato senza informazioni aggiuntive. Queste informazioni aggiuntive devono essere conservate separatamente e protette da misure tecniche e organizzative; i dati pseudonimizzati restano quindi riconducibili a una persona una volta riassociati alla chiave separata.
+    \item \textbf{Personal Data Breach}: violazione di sicurezza che provoca, in modo accidentale o illecito, distruzione, perdita, alterazione, comunicazione o accesso non autorizzato a dati personali trasmessi, conservati o altrimenti trattati. Un \textit{data breach} non riguarda dunque solo la diffusione illecita, ma anche la perdita o la modifica indebita dei dati.
+\end{itemize}
+
+% =========================================================================
+% SEZIONE 10: PRIVACY BY DESIGN, ANONIMATO E RISK ASSESSMENT
+% =========================================================================
+\FloatBarrier
+\section{Privacy by Design, Anonimato e Valutazione dei Rischi}
+\label{sec:dm-rai-pbd-dpia}
+
+\subsection{Privacy by Design e Privacy by Default}
+\label{subsec:dm-rai-pbd}
+
+Il GDPR promuove l'integrazione strutturale della tutela dei dati sin dalla progettazione attraverso due principi complementari: la \textbf{Privacy by Design} impone di incorporare misure tecniche e procedurali di protezione fin dalla nascita del sistema e lungo l'intero ciclo di vita del trattamento; la \textbf{Privacy by Default} richiede che le impostazioni predefinite garantiscano gi\`a il livello massimo di protezione, trattando soltanto i dati strettamente necessari per ciascuna finalit\`a senza richiedere interventi manuali dell'utente.
+
+Il concetto di Privacy by Design fu sviluppato negli anni Novanta da Ann Cavoukian (\textit{Information and Privacy Commissioner} dell'Ontario) e si fonda su \textbf{sette principi}:
+\begin{enumerate}
+    \item \textbf{Proactive, not reactive; preventative, not remedial}: prevenire i rischi prima che si verifichi una violazione anzich\'e intervenire a posteriori.
+    \item \textbf{Privacy as the default setting}: proteggere i dati automaticamente tramite le impostazioni di default.
+    \item \textbf{Privacy embedded into design}: integrare la privacy nell'architettura del sistema, non come componente aggiuntiva esterna.
+    \item \textbf{Full functionality --- positive-sum, not zero-sum}: perseguire la privacy insieme alle altre funzionalit\`a senza assumere un conflitto inevitabile.
+    \item \textbf{End-to-end security --- full lifecycle protection}: garantire protezione lungo tutte le fasi di vita del dato.
+    \item \textbf{Visibility and transparency --- keep it open}: mantenere visibili, trasparenti e verificabili pratiche e modalit\`a operative.
+    \item \textbf{Respect for user privacy --- keep it user-centric}: progettare sistemi centrati sulle esigenze e sui diritti degli individui.
+\end{enumerate}
+
+\FloatBarrier
+\subsection{Anonimato nel Diritto Europeo: Pseudonimizzazione vs Anonimizzazione}
+\label{subsec:dm-rai-anonymity}
+
+Nel quadro europeo la tutela dei dati si applica alle persone identificate o identificabili; l'assenza del nome non basta quindi a rendere anonimo un dataset. Per stabilire se un soggetto sia identificabile occorre considerare tutti i mezzi ragionevolmente utilizzabili dal titolare o da un'altra persona. Solo i dati resi realmente anonimi --- tali per cui l'interessato non sia pi\`u identificabile --- escono dall'ambito di applicazione dei principi di protezione dei dati personali (\autoref{tab:dm-rai-pseudo-vs-anon}).
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}l Y Y@{}}
+\toprule
+\textbf{Aspetto} & \textbf{Pseudonimizzazione} & \textbf{Anonimizzazione} \\
+\midrule
+Attribuzione diretta & Impedita in assenza delle informazioni aggiuntive. & La persona non \`e pi\`u identificabile. \\
+Re-identificazione & Possibile tramite informazioni aggiuntive separate. & Valutata rispetto a tutti i mezzi ragionevolmente utilizzabili. \\
+Natura legale & I dati restano dati personali soggetti al GDPR. & I dati realmente anonimi escono dall'ambito dei dati personali. \\
+\bottomrule
+\end{tabularx}
+\caption{Differenza tra pseudonimizzazione e anonimizzazione nel quadro europeo.}
+\label{tab:dm-rai-pseudo-vs-anon}
+\end{table}
+
+\FloatBarrier
+\subsection{Data Protection Impact Assessment (DPIA) e Privacy Risk Assessment}
+\label{subsec:dm-rai-dpia}
+
+Per i trattamenti caratterizzati da un rischio elevato per diritti e libert\`a degli individui, l'Articolo 35 del GDPR prevede la \textbf{Data Protection Impact Assessment (DPIA)}, strutturata in quattro attivit\`a: identificare i rischi, valutarli (tipicamente su tre livelli: \textit{low}, \textit{medium} e \textit{high}), definire misure di mitigazione e dimostrare \textit{accountability} tramite documentazione continua.
+
+Pi\`u in generale, il \textbf{Privacy Risk Assessment} integra la Privacy by Design richiedendo al titolare di mantenere aggiornata la valutazione dei rischi privacy associati ai dati raccolti (\autoref{fig:dm-rai-dpia}). Il processo collega tre momenti: l'identificazione dei soggetti o fornitori coinvolti (\textit{vendors identified}), la determinazione e il raffinamento dei rischi anche mediante strumenti automatizzati, e l'allocazione efficiente di tempo e risorse in funzione del livello di rischio (\textit{low}, \textit{medium}, \textit{high}).
+
+\begin{figure}[H]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={draw=navy, fill=codebackground, rounded corners=4pt, line width=0.9pt, align=center, inner sep=6pt, font=\footnotesize, minimum width=2.7cm, minimum height=1.2cm},
+    arr/.style={->, >=stealth, line width=1pt, color=navy}
+]
+    % Riga superiore: DPIA (Art. 35 GDPR)
+    \node[font=\footnotesize\bfseries, color=navy, anchor=west] at (-1.35,2.25) {DPIA (Art. 35 GDPR):};
+    \node[box] (d1) at (0,1.25) {\textbf{1. Identify risks}\\Individuazione minacce};
+    \node[box, right=0.65cm of d1, draw=orange!80!black, fill=orange!10] (d2) {\textbf{2. Assess risks}\\\textit{Low / Medium / High}};
+    \node[box, right=0.65cm of d2, draw=darkgreen, fill=darkgreen!10] (d3) {\textbf{3. Mitigate risks}\\Misure tecniche/org.};
+    \node[box, right=0.65cm of d3, draw=crimson, fill=crimson!10] (d4) {\textbf{4. Accountability}\\Documentazione e verifica};
+    \draw[arr] (d1) -- (d2);
+    \draw[arr] (d2) -- (d3);
+    \draw[arr] (d3) -- (d4);
+
+    % Riga inferiore: Privacy Risk Assessment
+    \node[font=\footnotesize\bfseries, color=crimson, anchor=west] at (-1.35,-0.25) {Privacy Risk Assessment:};
+    \node[box, minimum width=3.8cm] (r1) at (0.55,-1.25) {\textbf{Identificazione soggetti}\\(\textit{vendors identified})};
+    \node[box, right=0.75cm of r1, minimum width=3.8cm, draw=darkgreen, fill=darkgreen!8] (r2) {\textbf{Determinazione e raffinamento}\\Processi automatizzati};
+    \node[box, right=0.75cm of r2, minimum width=3.8cm, draw=crimson, fill=crimson!8] (r3) {\textbf{Allocazione tempo e risorse}\\\textit{Low / Medium / High risk}};
+    \draw[arr, color=crimson] (r1) -- (r2);
+    \draw[arr, color=crimson] (r2) -- (r3);
+\end{tikzpicture}%
+}
+\caption{Flusso operativo della DPIA (Art. 35 GDPR) e processo di \textit{Privacy Risk Assessment} per l'allocazione proporzionata di tempo e risorse.}
+\label{fig:dm-rai-dpia}
+\end{figure}

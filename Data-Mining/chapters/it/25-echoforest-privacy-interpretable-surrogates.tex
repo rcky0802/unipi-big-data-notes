@@ -1,0 +1,447 @@
+\chapter{EchoForest: Modelli Surrogati Interpretabili e Privacy-Preserving su Dati Sintetici}
+\label{ch:dm-echoforest}
+
+% =========================================================================
+% SEZIONE 1: MOTIVAZIONE E DESIDERATA
+% =========================================================================
+\section{Motivazione e Desiderata di un Modello Affidabile}
+\label{sec:dm-ef-motivation}
+
+\subsection{Addestramento su Dati Privati ed Esposizione ai Privacy Attacks}
+\label{subsec:dm-ef-privacy-risk}
+
+Quando un'azienda dispone di un insieme di dati riservati --- il \textit{Private Training Data} --- pu\`o impiegarlo internamente per addestrare un modello complesso, tipicamente una rete neurale (\textit{Neural Network}, NN). In questa fase iniziale sia il dataset sia il modello restano confinati all'interno del perimetro aziendale. Il problema sorge nel momento in cui il modello addestrato viene reso accessibile all'esterno affinch\'e altri soggetti possano sfruttarne le capacit\`a predittive: mantenere privato il dataset originale non garantisce, di per s\'e, la riservatezza delle informazioni in esso contenute.
+
+Esistono infatti \textbf{privacy attacks} capaci di sfruttare le risposte del modello per inferire informazioni sensibili relative ai dati privati usati durante l'addestramento. Anche senza distribuire direttamente il training set, la rete neurale esposta diventa dunque una fonte indiretta di divulgazione informativa. Affrontare questo rischio richiede di costruire un modello alternativo che riproduca il comportamento predittivo della rete neurale originale riducendo al contempo l'esposizione dei dati sottostanti.
+
+\FloatBarrier
+\subsection{I Tre Desiderata: Data Protection, Interpretability e High Performance}
+\label{subsec:dm-ef-desiderata}
+
+Un modello affidabile (\textbf{Trustworthy Model}) dovrebbe soddisfare congiuntamente tre propriet\`a fondamentali, riassunte nella \autoref{tab:dm-ef-desiderata}:
+\begin{enumerate}
+    \item \textbf{Data Protection}: la costruzione del nuovo modello deve basarsi esclusivamente su dati sintetici, senza accedere n\'e ai record del training set originale n\'e alle relative statistiche. Questo secondo vincolo \`e cruciale, poich\'e nemmeno il processo di generazione sintetica deve attingere a distribuzioni o aggregazioni ricavate dal dataset privato; si sfrutta unicamente il comportamento osservabile del modello originale.
+    \item \textbf{Interpretability}: il modello deve produrre spiegazioni basate su regole (\textit{rule-based explanations}) con differenti livelli di dettaglio e astrazione --- da una singola regola particolarmente rappresentativa fino a un insieme articolato di regole --- assicurando che le spiegazioni non espongano direttamente i dati privati.
+    \item \textbf{High Performance}: il passaggio a un modello protetto e interpretabile non deve compromettere eccessivamente le prestazioni predittive. La capacit\`a del surrogato di imitare il comportamento del modello opaco originale viene misurata tramite la \textbf{fidelity}.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{I tre desiderata di un modello affidabile perseguiti congiuntamente da EchoForest.}
+\label{tab:dm-ef-desiderata}
+\small
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}l p{10.2cm}@{}}
+\toprule
+\textbf{Propriet\`a} & \textbf{Obiettivo} \\
+\midrule
+\textbf{Data Protection} & Utilizzare esclusivamente dati sintetici, senza accedere al training set originale o alle sue statistiche. \\
+\textbf{Interpretability} & Fornire spiegazioni basate su regole a differenti livelli di dettaglio e astrazione, senza esporre dati privati. \\
+\textbf{High Performance} & Preservare buone prestazioni predittive e un'elevata fedelt\`a rispetto al modello opaco originale. \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+% =========================================================================
+% SEZIONE 2: ARCHITETTURA GENERALE
+% =========================================================================
+\FloatBarrier
+\section{Architettura Generale di EchoForest}
+\label{sec:dm-ef-arch}
+
+Il framework \textbf{EchoForest}, proposto da Naretto, Haffar e Doming-Ferrer~\cite{naretto2026echoforest} (ICDM 2026, Shenyang), persegue simultaneamente protezione dei dati, interpretabilit\`a ed elevate prestazioni predittive costruendo un modello surrogato basato su \textbf{Random Forest} addestrato esclusivamente su dati sintetici.
+
+Il modello di partenza \`e una rete neurale addestrata su dati privati che rimane confinata nel sistema originale. EchoForest non accede a tali dati, ma invia alla rete neurale record sintetici e osserva il corrispondente vettore delle probabilit\`a di predizione, indicato con $V(x)$ per un generico record $x$, ad esempio:
+\[
+    V(x) = \langle 0.10,\; 0.60,\; \ldots,\; 0.21 \rangle,
+\]
+dove ciascuna componente esprime la probabilit\`a assegnata a una delle classi del problema. Il flusso comunicativo tra il modello originale ed EchoForest \`e dunque bidirezionale: record sintetici in ingresso alla rete neurale e probabilit\`a predittive in uscita verso il framework, con la possibilit\`a di applicare un meccanismo opzionale di perturbazione basato su \textit{Differential Privacy} (\textbf{Optional DP}) in corrispondenza dello scambio di informazioni.
+
+L'architettura si articola in tre fasi principali (\autoref{fig:dm-ef-architecture}):
+\begin{enumerate}
+    \item \textbf{Private Synthetic Data}: generazione iterativa e filtraggio dei record sintetici tramite interrogazione della rete neurale originale.
+    \item \textbf{Random Forest Surrogate}: etichettatura dei record sintetici selezionati e addestramento del modello surrogato.
+    \item \textbf{Explanation Extraction}: estrazione, diversificazione e semplificazione di spiegazioni basate su regole a pi\`u livelli di dettaglio (\textbf{Top Rule}, \textbf{Coverage Rules} e intervalli associati alle feature $Feat.\;1, \ldots, Feat.\;n$).
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    perim/.style={draw=crimson, fill=crimson!5, dashed, rounded corners=6pt, line width=0.9pt},
+    efbox/.style={draw=navy, fill=codebackground, rounded corners=4pt, line width=0.9pt, align=center, font=\footnotesize, inner sep=5pt, minimum width=3.2cm, minimum height=0.8cm},
+    orig/.style={draw=crimson, fill=crimson!10, rounded corners=4pt, line width=0.9pt, align=center, font=\footnotesize, inner sep=5pt, minimum width=3.2cm, minimum height=0.8cm},
+    dpbox/.style={draw=darkgreen, fill=darkgreen!12, rounded corners=4pt, line width=0.9pt, align=center, font=\scriptsize\bfseries, inner sep=4pt, minimum width=2.3cm},
+    arr/.style={->, >=stealth, line width=0.95pt, color=navy}
+]
+    % Perimetro dati privati e NN
+    \node[orig] (data) at (0, 2.2) {\textbf{Original Private Data}\\(confine interno)};
+    \node[orig] (nn)   at (0, 0.7) {\textbf{Neural Network}\\(modello opaco)};
+    \node[orig] (prob) at (0, -0.8) {Probabilit\`a di predizione\\$V(x)$};
+    \draw[arr, color=crimson] (data) -- (nn);
+    \draw[arr, color=crimson] (nn) -- (prob);
+    \begin{scope}[on background layer]
+        \node[perim, fit=(data)(nn)(prob), inner sep=9pt, label={[font=\scriptsize\bfseries, color=crimson]above:Original Data \& NN}] (p1) {};
+    \end{scope}
+
+    % Componente Optional DP al centro
+    \node[dpbox] (dp) at (4.2, -0.05) {Optional DP\\(Laplace\\perturbation)};
+
+    % Pipeline EchoForest
+    \node[efbox] (s1) at (8.4, 2.2) {\textbf{1. Private Synthetic Data}\\Generazione e filtraggio};
+    \node[efbox] (s2) at (8.4, 0.7) {\textbf{2. Random Forest Surrogate}\\Addestramento e tuning};
+    \node[efbox] (s3) at (8.4, -0.8) {\textbf{3. Explanation Extraction}\\Top Rule, Coverage Rules};
+    \draw[arr] (s1) -- (s2);
+    \draw[arr] (s2) -- (s3);
+    \begin{scope}[on background layer]
+        \node[draw=navy, fill=blue!4, dashed, rounded corners=6pt, line width=0.9pt, fit=(s1)(s2)(s3), inner sep=9pt, label={[font=\scriptsize\bfseries, color=navy]above:EchoForest}] (p2) {};
+    \end{scope}
+
+    % Comunicazione bidirezionale
+    \draw[arr, color=navy] (s1.west) -| node[pos=0.22, above, font=\scriptsize] {Record sintetici $x$} ([xshift=0.35cm]nn.north east) -- (nn.east);
+    \draw[arr, color=darkgreen] (prob.east) -- (dp.west |- prob.east) -- (dp.south);
+    \draw[arr, color=darkgreen] (dp.east) -- node[above, font=\scriptsize] {$V(x)$} (dp.east -| s2.west);
+\end{tikzpicture}%
+}
+\caption{Architettura generale di EchoForest: i dati privati restano confinati nel sistema originale, mentre il framework interagisce unicamente tramite query sintetiche e vettori di probabilit\`a $V(x)$ con perturbazione DP opzionale.}
+\label{fig:dm-ef-architecture}
+\end{figure}
+
+% =========================================================================
+% SEZIONE 3: STEP 1 - DATI SINTETICI
+% =========================================================================
+\FloatBarrier
+\section{Step 1: Generazione e Filtraggio dei Dati Sintetici}
+\label{sec:dm-ef-step1}
+
+\subsection{Ciclo Iterativo di Exploration ed Exploitation}
+\label{subsec:dm-ef-expl-exploit}
+
+La prima fase rispetta il vincolo di non accedere in alcun modo ai dati di addestramento originali n\'e alle loro statistiche. Invece di stimare la distribuzione dei dati privati, la generazione parte da un insieme di distribuzioni candidate definito dall'utente (\textit{user-defined pool of candidate distributions}) e adotta un ciclo iterativo basato sull'alternanza tra \textbf{exploration} ed \textbf{exploitation}, articolato in cinque operazioni (\autoref{fig:dm-ef-step1-loop}):
+\begin{enumerate}
+    \item \textbf{Exploration}: selezione casuale di un generatore dall'insieme delle distribuzioni candidate definite dall'utente, per esplorare diverse possibilit\`a di generazione senza conoscere la distribuzione dei dati originali.
+    \item \textbf{Query the NN}: i record sintetici $x$ prodotti dal generatore vengono inviati alla rete neurale originale, trattata come modello opaco (\textit{opaque model}), che senza essere riaddestrata restituisce i rispettivi vettori di probabilit\`a $V(x)$.
+    \item \textbf{Filter out bad records}: non tutti i record generati risultano ugualmente informativi per costruire il surrogato. I record sintetici vengono dunque ordinati e filtrati esclusivamente sulla base della struttura del vettore $V(x)$: intuitivamente, una distribuzione di probabilit\`a caratterizzata da un picco pronunciato indica una classe chiaramente favorita dal modello, mentre una curva dispersa e oscillante riflette maggiore incertezza tra classi differenti.
+    \item \textbf{Update history}: vengono memorizzate le statistiche ottenute dal generatore nell'iterazione corrente. Queste informazioni descrivono esclusivamente il comportamento dei generatori interni ad EchoForest e sono pertanto distinte dalle statistiche del dataset privato originale.
+    \item \textbf{Exploitation}: sulla base dello storico accumulato, viene riutilizzato il generatore che ha conseguito i migliori risultati nelle iterazioni precedenti, concentrando le risorse sulle strategie di generazione pi\`u efficaci.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.92\columnwidth}{!}{%
+\begin{tikzpicture}[
+    stepbox/.style={draw=navy, fill=codebackground, rounded corners=4pt, line width=0.9pt, align=center, font=\footnotesize, inner sep=5pt, minimum width=3.2cm, minimum height=0.9cm},
+    exbox/.style={draw=darkgreen, fill=darkgreen!12, rounded corners=4pt, line width=0.9pt, align=center, font=\footnotesize, inner sep=5pt, minimum width=3.2cm, minimum height=0.9cm},
+    arr/.style={->, >=stealth, line width=0.95pt, color=navy}
+]
+    \node[exbox]   (exp) at (0, 2.0) {\textbf{1. Exploration}\\Selezione casuale dal pool\\di distribuzioni candidate};
+    \node[stepbox] (qry) at (4.5, 2.0) {\textbf{2. Query the NN}\\Interrogazione del modello\\opaco per ottenere $V(x)$};
+    \node[stepbox] (flt) at (9.0, 2.0) {\textbf{3. Filter bad records}\\Ordinamento e filtraggio\\su base probabilistica};
+    \node[stepbox] (upd) at (6.75, 0.0) {\textbf{4. Update history}\\Salvataggio delle statistiche\\del generatore nel run};
+    \node[exbox]   (xpl) at (2.25, 0.0) {\textbf{5. Exploitation}\\Riutilizzo del generatore\\migliore precedente};
+
+    \draw[arr] (exp) -- (qry);
+    \draw[arr] (qry) -- (flt);
+    \draw[arr] (flt.south) |- ([xshift=0.3cm]upd.east) -- (upd.east);
+    \draw[arr] (upd) -- (xpl);
+    \draw[arr, dashed, color=darkgreen] (xpl.north) -- node[left, font=\scriptsize, pos=0.55] {Nuova iterazione} (xpl.north |- exp.south);
+    \draw[arr, color=darkgreen] (xpl.north) |- ([yshift=-0.2cm]qry.west) -- (qry.west);
+\end{tikzpicture}%
+}
+\caption{Ciclo iterativo di generazione dei dati sintetici in EchoForest, basato sulla combinazione tra esplorazione casuale del pool di distribuzioni e sfruttamento dei generatori migliori registrati nello storico.}
+\label{fig:dm-ef-step1-loop}
+\end{figure}
+
+\FloatBarrier
+\subsection{Configurazioni di Filtraggio sulle Probabilit\`a di Predizione}
+\label{subsec:dm-ef-filtering}
+
+Per ordinare e filtrare i record sintetici a partire dal vettore $V(x)$, EchoForest considera cinque configurazioni principali, sintetizzate nella \autoref{tab:dm-ef-filtering}:
+\begin{itemize}
+    \item \textbf{Entropy 25 (E25)} ed \textbf{Entropy 50 (E50)}: impiegano l'entropia di Shannon per misurare l'incertezza della distribuzione $V(x)$. Valori bassi corrispondono a predizioni concentrate su una singola classe, mentre valori alti riflettono probabilit\`a disperse tra pi\`u classi. Le due configurazioni si distinguono per la soglia percentile applicata nel filtraggio, rispettivamente il $25^\circ$ e il $50^\circ$ percentile.
+    \item \textbf{Margin}: valuta la differenza tra le due probabilit\`a di predizione pi\`u elevate, indicate con $p_{(1)}$ e $p_{(2)}$:
+    \[
+        \mathrm{Margin} = p_{(1)} - p_{(2)}.
+    \]
+    Un margine ampio denota una separazione netta tra la classe principale e la seconda alternativa, mentre un margine ridotto segnala maggiore ambiguit\`a.
+    \item \textbf{Logit}: misura la separazione tra le due classi principali nello spazio dei logit anzich\'e direttamente nello spazio delle probabilit\`a. Questa trasformazione rende il punteggio pi\`u sensibile alle differenze tra predizioni gi\`a caratterizzate da un'elevata confidenza.
+    \item \textbf{Kappa}: valuta la separazione tra le due classi principali relativamente alla massa di probabilit\`a residua assegnata alle classi rimanenti, tenendo conto anche dell'incertezza distribuita al di fuori della coppia di testa.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Confronto tra le cinque configurazioni di filtraggio dei dati sintetici in EchoForest.}
+\label{tab:dm-ef-filtering}
+\small
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}l p{4.2cm} p{6.2cm}@{}}
+\toprule
+\textbf{Configurazione} & \textbf{Informazioni considerate} & \textbf{Caratteristica principale} \\
+\midrule
+\textbf{Entropy 25 (E25)} & Incertezza globale di $V(x)$ & Entropia di Shannon con soglia al $25^\circ$ percentile. \\
+\textbf{Entropy 50 (E50)} & Incertezza globale di $V(x)$ & Entropia di Shannon con soglia al $50^\circ$ percentile. \\
+\textbf{Margin} & Due probabilit\`a pi\`u elevate & Differenza diretta $p_{(1)} - p_{(2)}$. \\
+\textbf{Logit} & Due classi principali in spazio logit & Maggiore sensibilit\`a tra predizioni altamente confidenti. \\
+\textbf{Kappa} & Due classi principali e classi residue & Considera la separazione rispetto alla massa di probabilit\`a residua. \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+% =========================================================================
+% SEZIONE 4: STEP 2 - RANDOM FOREST SURROGATE
+% =========================================================================
+\FloatBarrier
+\section{Step 2: Costruzione e Valutazione della Random Forest Surrogata}
+\label{sec:dm-ef-step2}
+
+Una volta selezionati i record sintetici, EchoForest costruisce una \textbf{Random Forest} surrogata incaricata di replicare il comportamento predittivo della rete neurale opaca $b$. Questa fase comprende tre operazioni sequenziali (\autoref{fig:dm-ef-step2-fidelity}):
+\begin{enumerate}
+    \item \textbf{Label Synthetic Records}: ciascun record sintetico accettato $x$ viene sottoposto al modello originale $b$ per ottenerne la classe predetta $b(x)$. Si costruisce cos\`i un dataset sintetico etichettato interamente dal comportamento del modello opaco, senza ricorrere alle etichette reali del training set privato.
+    \item \textbf{Train and Tune}: il dataset sintetico etichettato viene ripartito in un sottoinsieme di addestramento (\textit{training subset}) e uno di validazione (\textit{validation subset}). Su tali dati la configurazione della Random Forest viene ottimizzata mediante \textbf{grid search}.
+    \item \textbf{Evaluate Fidelity}: per valutare quanto fedelmente il surrogato imiti la rete neurale originale, le predizioni della Random Forest surrogata e quelle del modello opaco vengono confrontate sull'\textbf{Original Test Set} utilizzando la metrica \textbf{Macro-F1}.
+\end{enumerate}
+
+\`E essenziale distinguere i due ruoli sperimentali: durante la costruzione e la validazione del modello surrogato il framework non accede mai ai dati di addestramento originali o alle loro statistiche; l'impiego dell'Original Test Set \`e confinato esclusivamente alla verifica sperimentale della fedelt\`a tra le predizioni dei due modelli, indipendentemente dalle etichette reali del problema.
+
+\begin{figure}[H]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={draw=navy, fill=codebackground, rounded corners=4pt, line width=0.9pt, align=center, font=\footnotesize, inner sep=5pt, minimum width=2.8cm, minimum height=0.85cm},
+    orig/.style={draw=crimson, fill=crimson!10, rounded corners=4pt, line width=0.9pt, align=center, font=\footnotesize, inner sep=5pt, minimum width=2.8cm, minimum height=0.85cm},
+    ok/.style={draw=darkgreen, fill=darkgreen!12, rounded corners=4pt, line width=0.9pt, align=center, font=\footnotesize\bfseries, inner sep=5pt, minimum width=2.8cm, minimum height=0.85cm},
+    arr/.style={->, >=stealth, line width=0.95pt, color=navy}
+]
+    % Ramo addestramento surrogato (sintetico)
+    \node[box]  (syn)  at (0, 1.5) {Record sintetici\\accettati $x$};
+    \node[orig] (bb1)  at (3.5, 1.5) {Modello opaco $b$\\(etichettatura $b(x)$)};
+    \node[box]  (lbl)  at (7.0, 1.5) {Dataset sintetico\\etichettato $(x, b(x))$};
+    \node[ok]   (rf)   at (10.5, 1.5) {Random Forest\\Surrogate\\(\textit{grid search})};
+
+    \draw[arr] (syn) -- (bb1);
+    \draw[arr] (bb1) -- (lbl);
+    \draw[arr] (lbl) -- (rf);
+
+    % Ramo valutazione fidelity (test set originale)
+    \node[orig] (test) at (3.5, -0.5) {\textbf{Original Test Set}\\(solo valutazione)};
+    \node[box]  (p_o)  at (7.0, -0.1) {Predizioni\\modello opaco};
+    \node[box]  (p_s)  at (7.0, -1.1) {Predizioni\\surrogato};
+    \node[ok]   (fid)  at (10.5, -0.6) {Fidelity Evaluation\\(\textbf{Macro-F1})};
+
+    \draw[arr, color=crimson] (test.east) -- (p_o.west);
+    \draw[arr, color=crimson] (test.east) |- (p_s.west);
+    \draw[arr, dashed, color=darkgreen] (rf.south) |- ([yshift=-0.25cm]p_s.east);
+    \draw[arr] (p_o.east) -| (fid.north);
+    \draw[arr] (p_s.east) -- (fid.west |- p_s.east) -- (fid.south);
+\end{tikzpicture}%
+}
+\caption{Costruzione e valutazione della Random Forest surrogata: addestramento e tuning avvengono esclusivamente su dati sintetici etichettati dal modello opaco, mentre la fedelt\`a (Macro-F1) \`e misurata confrontando le predizioni sull'Original Test Set.}
+\label{fig:dm-ef-step2-fidelity}
+\end{figure}
+
+% =========================================================================
+% SEZIONE 5: STEP 3 - ESTRAZIONE SPIEGAZIONI
+% =========================================================================
+\FloatBarrier
+\section{Step 3: Estrazione e Compattazione delle Spiegazioni}
+\label{sec:dm-ef-step3}
+
+\subsection{Supporting Trees, Ranking e Diversificazione}
+\label{subsec:dm-ef-supporting-rank}
+
+Una Random Forest combina numerosi alberi di decisione: presentare all'utente l'intero insieme dei percorsi decisionali produrrebbe spiegazioni troppo voluminose e ridondanti. La terza fase di EchoForest estrae pertanto spiegazioni locali compatte a partire dalla struttura del surrogato sintetico, attraverso tre passaggi principali.
+
+Il primo passaggio consiste nell'identificazione dei \textbf{supporting trees}. Per una data istanza, i singoli alberi della foresta possono esprimere predizioni diverse, e la classe finale \`e determinata dal voto di maggioranza (\textit{majority vote}). EchoForest conserva unicamente le regole corrispondenti ai percorsi decisionali degli alberi concordi con la predizione complessiva della Random Forest, scartando i percorsi discordanti.
+
+Poich\'e il numero di regole estratte dai supporting trees pu\`o risultare ancora molto elevato e soggetto a forte ripetizione delle medesime feature, il secondo passaggio --- \textbf{Rank and Diversify} --- ordina le regole candidate combinando tre criteri:
+\begin{itemize}
+    \item \textbf{Purity}: grado di omogeneit\`a delle predizioni associate alla regola rispetto a una singola classe.
+    \item \textbf{Support}: ampiezza dell'insieme di istanze a cui la regola risulta applicabile.
+    \item \textbf{Length}: numero di condizioni contenute nella premessa della regola, che incide direttamente sulla sua leggibilit\`a.
+\end{itemize}
+Accanto al ranking, una soglia di Jaccard (\textbf{Jaccard threshold}) limita la sovrapposizione delle feature (\textit{feature overlap}) tra le regole selezionate, riducendo la ridondanza e garantendo che la spiegazione finale illumini aspetti differenti della decisione.
+
+\FloatBarrier
+\subsection{Prune Premises e Livelli di Dettaglio}
+\label{subsec:dm-ef-prune}
+
+Lungo il percorso di un albero di decisione, la medesima feature pu\`o comparire in pi\`u test consecutivi. L'operazione di \textbf{Prune Premises} fonde i vincoli ripetuti su ciascun attributo in un unico intervallo delimitato da un limite inferiore e da un limite superiore, semplificando la regola senza perderne il contenuto decisionale (\autoref{fig:dm-ef-prune-intervals}).
+
+\begin{figure}[H]
+\centering
+\resizebox{0.78\columnwidth}{!}{%
+\begin{tikzpicture}[scale=0.95]
+    % Assi feature
+    \foreach \y/\lbl/\xa/\xb in {
+        2.4/Feat. 1/1.2/3.8,
+        1.7/Feat. 2/3.0/5.4,
+        1.0/Feat. 3/1.6/4.2,
+        0.0/Feat. n/4.0/5.2
+    }{
+        \node[left, font=\footnotesize\bfseries, color=navy] at (-0.1, \y) {\lbl};
+        \draw[gray!65, line width=1.1pt] (0, \y) -- (6.6, \y);
+        \fill[navy!70, rounded corners=1.5pt] (\xa, \y-0.13) rectangle (\xb, \y+0.13);
+        \draw[navy, line width=0.8pt] (\xa, \y-0.2) -- (\xa, \y+0.2);
+        \draw[navy, line width=0.8pt] (\xb, \y-0.2) -- (\xb, \y+0.2);
+    }
+    \node[font=\footnotesize, color=gray!80!black] at (3.3, 0.5) {$\vdots$};
+    \node[font=\scriptsize, color=navy] at (1.2, 2.85) {inf};
+    \node[font=\scriptsize, color=navy] at (3.8, 2.85) {sup};
+    \draw[dashed, gray!55] (1.2, 2.55) -- (1.2, 2.7);
+    \draw[dashed, gray!55] (3.8, 2.55) -- (3.8, 2.7);
+\end{tikzpicture}%
+}
+\caption{Rappresentazione schematica di \textit{Prune Premises}: i vincoli ripetuti su ciascuna feature vengono fusi in un unico intervallo delimitato da estremo inferiore e superiore.}
+\label{fig:dm-ef-prune-intervals}
+\end{figure}
+
+La combinazione di estrazione dai supporting trees, diversificazione e potatura delle premesse consente a EchoForest di offrire spiegazioni a differenti livelli di dettaglio: dalla singola \textbf{Top Rule}, adatta a una lettura immediata, a un insieme compatto di \textbf{Coverage Rules}, selezionato in base alla copertura per fornire una caratterizzazione pi\`u articolata della predizione senza mai accedere direttamente al training set privato.
+
+% =========================================================================
+% SEZIONE 6: VALUTAZIONE SPERIMENTALE
+% =========================================================================
+\FloatBarrier
+\section{Valutazione Sperimentale}
+\label{sec:dm-ef-experiments}
+
+\subsection{Fedelt\`a rispetto al Modello Opaco}
+\label{subsec:dm-ef-fidelity}
+
+La prima dimensione valutata riguarda la \textbf{Surrogate Fidelity}, misurata in termini di \textbf{Macro-F1} confrontando le predizioni del surrogato con quelle del modello opaco originale. Le cinque configurazioni di filtraggio di EchoForest vengono poste a confronto con quattro generatori sintetici concorrenti: \textbf{AIM}, \textbf{MST}, \textbf{PrivBayes} e \textbf{DP-CTGAN}. La \autoref{tab:dm-ef-fidelity} riunisce i risultati medi riportati.
+
+\begin{table}[H]
+\centering
+\caption{Fedelt\`a media (Macro-F1) del modello surrogato rispetto al modello opaco originale e necessit\`a di accesso al training set originale.}
+\label{tab:dm-ef-fidelity}
+\small
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}l l r c@{}}
+\toprule
+\textbf{Metodo} & \textbf{Configurazione} & \textbf{Fidelity (Macro-F1)} & \textbf{Accesso al training set} \\
+\midrule
+EchoForest & Entropy 50 & $\mathbf{0.93}$ & No \\
+EchoForest & Entropy 25 & $0.92$ & No \\
+EchoForest & Logit      & $0.92$ & No \\
+EchoForest & Margin     & $0.91$ & No \\
+EchoForest & Kappa      & $0.84$ & No \\
+\midrule
+AIM        & ---        & $0.81$ & S\`i \\
+MST        & ---        & $0.48$ & S\`i \\
+PrivBayes  & ---        & $0.48$ & S\`i \\
+DP-CTGAN   & ---        & $0.46$ & S\`i \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Quattro configurazioni su cinque di EchoForest (\textit{Entropy 50}, \textit{Entropy 25}, \textit{Logit} e \textit{Margin}) superano una Macro-F1 media di $0.90$, con il massimo a $0.93$ per \textit{Entropy 50} e una dispersione relativamente contenuta; \textit{Kappa} ottiene un valore inferiore ($0.84$) e variabilit\`a pi\`u ampia, ma supera comunque tutti i concorrenti. Tra questi ultimi, solo \textit{AIM} raggiunge $0.81$, mentre \textit{MST}, \textit{PrivBayes} e \textit{DP-CTGAN} restano sotto $0.50$. Il risultato \`e particolarmente significativo perch\'e tutti i generatori concorrenti accedono al training set originale, mentre EchoForest opera interamente senza accesso ai dati privati o alle loro statistiche.
+
+\FloatBarrier
+\subsection{Esposizione alla Privacy e Perturbazione di Laplace Opzionale}
+\label{subsec:dm-ef-privacy-eval}
+
+Per valutare empiricamente la protezione rispetto ai rischi di divulgazione, EchoForest viene testato contro un \textbf{Membership Inference Attack} di tipo \textit{loss attack}, volto a distinguere se un record apparteneva o meno al dataset di addestramento. L'efficacia dell'attacco \`e misurata attraverso l'\textbf{Attack AUC}, assumendo $0.50$ come soglia di comportamento puramente casuale. La \autoref{tab:dm-ef-mia} confronta il modello originale ed EchoForest su quattro dataset (\textit{Splice}, \textit{Credit}, \textit{Heloc} ed \textit{Electricity}).
+
+\begin{table}[H]
+\centering
+\caption{Esposizione al \textit{loss attack} (Attack AUC, baseline casuale $= 0.50$) e riduzione osservata $\Delta$ passando dal modello originale a EchoForest. I valori assoluti sono stime approssimate; le riduzioni $\Delta$ sono valori esatti.}
+\label{tab:dm-ef-mia}
+\small
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}l c c r@{}}
+\toprule
+\textbf{Dataset} & \textbf{Original (Attack AUC)} & \textbf{EchoForest (Attack AUC)} & \textbf{Riduzione $\Delta$} \\
+\midrule
+Splice      & $\approx 0.56$--$0.57$ & $\approx 0.50$ & $0.06$ \\
+Credit      & $\approx 0.55$         & $\approx 0.50$ & $0.05$ \\
+Heloc       & $\approx 0.54$         & $\approx 0.50$ & $0.04$ \\
+Electricity & $\approx 0.53$         & $\approx 0.50$ & $0.03$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Su tutti e quattro i dataset il modello surrogato abbatte l'efficacia dell'attacco portandone l'Attack AUC in prossimit\`a della soglia casuale di $0.50$, con riduzioni $\Delta$ comprese tra $0.03$ (\textit{Electricity}) e $0.06$ (\textit{Splice}). Occorre tuttavia ribadire che tale evidenza costituisce un \textbf{risultato empirico di robustezza} rispetto allo specifico attacco valutato, e non una garanzia matematica formale di privacy contro qualsiasi possibile attacco futuro.
+
+\`E inoltre possibile introdurre una \textbf{perturbazione di Laplace opzionale} sullo scambio delle probabilit\`a restituite dal modello originale, modulata dal parametro di \textit{Differential Privacy} $\varepsilon$. La \autoref{tab:dm-ef-laplace} mostra il compromesso sperimentale tra $\varepsilon$ e fedelt\`a (Macro-F1) per $\varepsilon \in \{0.1, 0.5, 1.0, 5.0\}$.
+
+\begin{table}[H]
+\centering
+\caption{Effetto della perturbazione di Laplace opzionale sulla fedelt\`a (Macro-F1) del surrogato al variare del parametro $\varepsilon$.}
+\label{tab:dm-ef-laplace}
+\small
+\begin{tabular}{@{}r c l@{}}
+\toprule
+\textbf{DP $\varepsilon$} & \textbf{Fidelity (Macro-F1)} & \textbf{Nota} \\
+\midrule
+$0.1$ & $0.58$          & Valore esatto (dispersione ampia) \\
+$0.5$ & $\approx 0.72$  & Stima approssimata \\
+$1.0$ & $0.83$          & Valore esatto \\
+$5.0$ & $\approx 0.86$  & Stima approssimata (dispersione ridotta) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All'aumentare di $\varepsilon$, la fedelt\`a media cresce in modo netto nella prima parte dell'intervallo (da $0.58$ a $\varepsilon = 0.1$ fino a $0.83$ a $\varepsilon = 1.0$) per poi stabilizzarsi con incrementi pi\`u contenuti verso $\varepsilon = 5.0$ ($\approx 0.86$), accompagnati da una progressiva riduzione della deviazione standard osservata. Anche in questo caso l'analisi descrive empiricamente l'impatto della perturbazione sulla fedelt\`a del surrogato, senza fornire dimostrazioni formali di garanzia differenziale.
+
+\FloatBarrier
+\subsection{Compattezza ed Elevata Purity delle Spiegazioni}
+\label{subsec:dm-ef-compactness}
+
+L'ultima valutazione misura l'efficacia della procedura di \textbf{Coverage-driven selection} nel contenere la complessit\`a delle spiegazioni estratte dai supporting trees. La \autoref{tab:dm-ef-compactness-agg} confronta i valori medi aggregati ottenuti prima e dopo la selezione.
+
+\begin{table}[H]
+\centering
+\caption{Confronto aggregato tra l'insieme completo di regole e la spiegazione ottenuta tramite \textit{Coverage-driven selection}.}
+\label{tab:dm-ef-compactness-agg}
+\small
+\begin{tabular}{@{}l r r r@{}}
+\toprule
+\textbf{Quantit\`a} & \textbf{Tutte le regole} & \textbf{Dopo selezione} & \textbf{Riduzione} \\
+\midrule
+Numero medio di regole & $92.1$ & $3.74$ & $95.9\%$ \\
+Numero medio di premesse & $1410.7$ & $45.87$ & $96.7\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le percentuali di riduzione sono direttamente verificabili dai valori medi riportati:
+\begin{align*}
+    \text{Riduzione regole} &= \frac{92.1 - 3.74}{92.1} \cdot 100 \approx 95.9\%, \\
+    \text{Riduzione premesse} &= \frac{1410.7 - 45.87}{1410.7} \cdot 100 \approx 96.7\%.
+\end{align*}
+
+Osservando il comportamento sugli undici dataset di riferimento (\textit{Wave B}, \textit{Spotify R}, \textit{Elec}, \textit{Spotify}, \textit{Activity}, \textit{Wave M}, \textit{Pol}, \textit{Income}, \textit{Landsat M}, \textit{Landsat B2} e \textit{Landsat B}), la contrazione risulta sistematica: il numero di regole per istanza scende dall'ordine delle decine o centinaia a circa $1$--$5$ regole (con valori particolarmente bassi su \textit{Elec} e sulla famiglia \textit{Landsat}, intorno a $1$--$2$ regole), mentre il numero complessivo di premesse passa da centinaia o migliaia (fino a quasi $2\,900$ su \textit{Wave B}) a qualche decina (e a sole $5$--$7$ premesse sui dataset \textit{Landsat}).
+
+Crucialmente, tale compressione non sacrifica la qualit\`a decisionale: dove confrontabile, la \textbf{purity} delle regole selezionate viene preservata o sensibilmente migliorata. Ad esempio, \textit{Wave B} sale da circa $0.74$ a $0.85$, \textit{Wave M} da $0.73$ a $0.86$, \textit{Income} da $0.72$ a $0.79$ e \textit{Spotify} da $0.94$ a $0.99$, mentre la famiglia \textit{Landsat} mantiene valori prossimi a $1.00$ (per \textit{Pol} il punto non risulta chiaramente distinguibile, mentre per \textit{Landsat B2} \`e chiaramente identificabile solo la purity finale prossima a $1.00$).
+
+% =========================================================================
+% SEZIONE 7: SINTESI E DIREZIONI APERTE
+% =========================================================================
+\FloatBarrier
+\section{Sintesi dei Risultati e Direzioni Aperte}
+\label{sec:dm-ef-conclusions}
+
+La \autoref{tab:dm-ef-summary} collega i risultati sperimentali ai tre desiderata iniziali, mostrando come le tre componenti architetturali di EchoForest lavorino in sinergia: la generazione sintetica protegge l'accesso ai dati privati, la Random Forest surrogata preserva la fedelt\`a predittiva rispetto alla rete neurale opaca e il processo di selezione e potatura trasforma la foresta in spiegazioni compatte ad alta purity.
+
+\begin{table}[H]
+\centering
+\caption{Collegamento tra desiderata iniziali, scelte architetturali di EchoForest e risultati sperimentali.}
+\label{tab:dm-ef-summary}
+\small
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}l p{5.2cm} p{5.2cm}@{}}
+\toprule
+\textbf{Desideratum} & \textbf{Soluzione adottata} & \textbf{Risultato sperimentale} \\
+\midrule
+\textbf{Data Protection} & Generazione sintetica senza accesso a dati o statistiche originali; perturbazione DP opzionale. & Attack AUC del \textit{loss attack} prossimo alla baseline casuale ($0.50$) sui dataset testati. \\
+\textbf{Interpretability} & Estrazione dai \textit{supporting trees}, ranking, diversificazione (Jaccard) e \textit{Prune Premises}. & $-95.9\%$ regole e $-96.7\%$ premesse, mantenendo o migliorando la purity. \\
+\textbf{High Performance} & Random Forest surrogata addestrata su dati sintetici etichettati dal modello opaco. & Macro-F1 media $> 0.90$ per quattro configurazioni (massimo $0.93$ con Entropy 50). \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Sul piano della ricerca futura restano diverse direzioni aperte e strettamente collegate al tema dell'apprendimento automatico affidabile: integrare vincoli di \textbf{fairness} all'interno di surrogati sintetici che non accedono alla distribuzione demografica originale; migliorare la qualit\`a e l'efficienza computazionale della generazione sintetica evitando di amplificare disparit\`a preesistenti; e bilanciare utilit\`a predittiva, riservatezza ed equit\`a in contesti distribuiti come il \textit{Federated Learning} con vincoli eterogenei tra client e server o nei sistemi \textit{Retrieval-Augmented Generation} e multi-agente.

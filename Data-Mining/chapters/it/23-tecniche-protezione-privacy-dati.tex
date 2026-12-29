@@ -1,0 +1,543 @@
+\chapter{Tecniche di Protezione della Privacy dei Dati}
+\label{ch:dm-data-privacy-techniques}
+
+% =========================================================================
+% SEZIONE 1: PROBLEMA DELLA PRIVACY E TASSONOMIA
+% =========================================================================
+\section{Il Problema della Privacy e Tassonomia degli Approcci}
+\label{sec:dm-priv-problem-taxonomy}
+
+Le tecniche di Data Mining si alimentano di grandi archivi centralizzati costituiti da informazioni personali provenienti da sorgenti eterogenee: transazioni con carte di credito, posta elettronica, videosorveglianza, dati sanitari, account sui social network e profili genetici (DNA). Questa abbondanza di dati pone un interrogativo centrale: \textbf{\`e possibile estrarre conoscenza utile preservando allo stesso tempo la riservatezza degli individui?} Le tecniche di \textbf{Data Privacy} nascono esattamente per bilanciare questo obiettivo, limitando il rischio che i dati pubblicati o i risultati delle elaborazioni espongano informazioni personali.
+
+La classificazione gerarchica nota come \textbf{Ontology of Privacy Mitigation} (\autoref{fig:dm-priv-ontology}) suddivide il problema in due macro-ambiti. La \textbf{privacy individuale} (\textit{Individual Privacy}) tutela le informazioni relative alle singole persone e si articola in \textit{Privacy-Preserving Data Publishing} (pubblicazione dei dati rispettosa della privacy) e \textit{Privacy-Preserving Knowledge Publishing} (pubblicazione della conoscenza estratta senza violare la riservatezza dei soggetti coinvolti). La \textbf{privacy aziendale} (\textit{Corporate Privacy}, o \textit{secrecy}) protegge invece le informazioni riservate delle organizzazioni e comprende \textit{Knowledge Hiding} (occultamento della conoscenza sensibile), \textit{Distributed Privacy-Preserving Learning} (apprendimento distribuito sicuro) e \textit{Privacy-Preserving Outsourcing} (esternalizzazione protetta delle elaborazioni).
+
+\begin{figure}[H]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    root/.style={draw=navy, fill=navy!12, rounded corners=4pt, line width=1pt, align=center, font=\small\bfseries, inner sep=6pt, minimum width=2.8cm},
+    lvl1/.style={draw=darkgreen, fill=darkgreen!10, rounded corners=4pt, line width=0.9pt, align=center, font=\footnotesize\bfseries, inner sep=5pt, minimum width=3.8cm},
+    lvl2/.style={draw=navy, fill=codebackground, rounded corners=3pt, line width=0.8pt, align=center, font=\scriptsize, inner sep=4pt, minimum width=3.1cm, minimum height=0.85cm},
+    arr/.style={->, >=stealth, line width=0.9pt, color=navy}
+]
+    \node[root] (p) at (0, 2.8) {Privacy};
+
+    \node[lvl1] (ind) at (-3.7, 1.35) {Individual Privacy};
+    \node[lvl1, draw=crimson, fill=crimson!8] (corp) at (3.7, 1.35) {Corporate Privacy (Secrecy)};
+
+    \node[lvl2] (i1) at (-5.5, -0.3) {Privacy-Preserving\\Data Publishing};
+    \node[lvl2] (i2) at (-1.9, -0.3) {Privacy-Preserving\\Knowledge Publishing};
+
+    \node[lvl2, draw=crimson] (c1) at (1.5, -0.3) {Knowledge\\Hiding};
+    \node[lvl2, draw=crimson] (c2) at (4.85, -0.3) {Distributed\\PP Learning};
+    \node[lvl2, draw=crimson] (c3) at (8.2, -0.3) {PP\\Outsourcing};
+
+    \draw[arr] (p.south) -- ++(0,-0.35) -| (ind.north);
+    \draw[arr] (p.south) -- ++(0,-0.35) -| (corp.north);
+
+    \draw[arr, color=darkgreen] (ind.south) -- ++(0,-0.35) -| (i1.north);
+    \draw[arr, color=darkgreen] (ind.south) -- ++(0,-0.35) -| (i2.north);
+
+    \draw[arr, color=crimson] (corp.south) -- ++(0,-0.35) -| (c1.north);
+    \draw[arr, color=crimson] (corp.south) -- ++(0,-0.35) -| (c2.north);
+    \draw[arr, color=crimson] (corp.south) -- ++(0,-0.35) -| (c3.north);
+\end{tikzpicture}%
+}
+\caption{Gerarchia concettuale dell'\textit{Ontology of Privacy Mitigation}.}
+\label{fig:dm-priv-ontology}
+\end{figure}
+
+Sul piano metodologico, le soluzioni si dividono in due grandi famiglie:
+\begin{itemize}
+    \item \textbf{Approcci basati sull'anonimato} (\textit{Anonymity-based Approaches}): impediscono l'associazione univoca tra i dati pubblicati e gli individui a cui si riferiscono.
+    \item \textbf{Approcci basati sulla randomizzazione} (\textit{Randomization-based Approaches}): introducono una componente casuale nei dati o nelle risposte alle elaborazioni per ostacolare la ricostruzione dei valori individuali.
+\end{itemize}
+
+% =========================================================================
+% SEZIONE 2: MICRODATI, LINKING ATTACKS E QUASI-IDENTIFICATORI
+% =========================================================================
+\FloatBarrier
+\section{Microdati, Linking Attacks e Quasi-Iden\-ti\-fi\-ca\-to\-ri}
+\label{sec:dm-priv-microdata-qi}
+
+\subsection{Sanitizzazione, Linking Attacks e Caso del Governatore del Massachusetts}
+\label{subsec:dm-priv-sweeney}
+
+Molte istituzioni pubbliche e organizzazioni diffondono --- talvolta per obbligo di legge --- dati individuali chiamati \textbf{microdati} (\textit{microdata}), nei quali ciascun record descrive una persona tramite un insieme di attributi. Prima della pubblicazione si esegue una \textbf{sanitizzazione} (\textit{data sanitization}) che rimuove gli identificatori espliciti (nome, numero di telefono, \textit{Social Security Number}). Questa operazione, tuttavia, non basta a garantire l'anonimato: i dati restano esposti ai \textbf{linking attacks}, in cui un attaccante incrocia (\textit{join}) la tabella sanitizzata con archivi pubblici esterni come registri elettorali o elenchi anagrafici.
+
+Un caso storico \`e la re-identificazione della cartella clinica del governatore del Massachusetts da parte di Latanya Sweeney. Lo Stato aveva pubblicato i microdati sanitari dei dipendenti pubblici privi di identificatori espliciti, mentre il registro elettorale dello stesso Stato era pubblicamente accessibile. Come mostra la \autoref{fig:dm-priv-sweeney-venn}, i due dataset condividevano esattamente tre attributi: \textbf{codice postale (ZIP)}, \textbf{data di nascita} e \textbf{sesso}.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.92\columnwidth}{!}{%
+\begin{tikzpicture}
+    % Cerchio sinistro: Dati sanitari
+    \filldraw[fill=navy!10, draw=navy, line width=1.1pt]
+        (-1.85,0) ellipse (2.9cm and 2.15cm);
+    \node[font=\footnotesize\bfseries, color=navy] at (-2.75,1.55) {Dati sanitari};
+    \node[font=\scriptsize, align=left] at (-2.95,-0.15) {
+        Etnia\\
+        Data della visita\\
+        Diagnosi\\
+        Procedura medica\\
+        Farmaci\\
+        Costo complessivo
+    };
+
+    % Cerchio destro: Registro elettorale
+    \filldraw[fill=darkgreen!10, draw=darkgreen, line width=1.1pt]
+        (1.85,0) ellipse (2.9cm and 2.15cm);
+    \draw[draw=navy, line width=1.1pt] (-1.85,0) ellipse (2.9cm and 2.15cm);
+    \node[font=\footnotesize\bfseries, color=darkgreen!80!black] at (2.8,1.55) {Registro elettorale};
+    \node[font=\scriptsize, align=left] at (3.0,-0.15) {
+        Nome\\
+        Indirizzo\\
+        Data di registrazione\\
+        Affiliazione politica\\
+        Data ultima votazione
+    };
+
+    % Intersezione
+    \node[font=\scriptsize\bfseries, color=crimson, align=center] at (0,0.0) {
+        Attributi\\comuni:\\[4pt]
+        Codice postale\\(ZIP)\\[2pt]
+        Data di nascita\\[2pt]
+        Sesso
+    };
+\end{tikzpicture}%
+}
+\caption{Attributi esclusivi e condivisi tra dati sanitari sanitizzati e registro elettorale nell'attacco di re-identificazione condotto da Latanya Sweeney.}
+\label{fig:dm-priv-sweeney-venn}
+\end{figure}
+
+Incrociando i tre attributi comuni, Sweeney restrinse progressivamente i candidati nel registro elettorale: \textbf{6 persone} condividevano la data di nascita del governatore; tra queste, \textbf{3 erano uomini}; di questi, \textbf{1 solo} risiedeva nel codice postale del governatore. L'abbinamento permise di associare in modo univoco il nome del governatore alla sua diagnosi medica, dimostrando che attributi innocui presi singolarmente possono diventare univocamente identificativi se combinati.
+
+\FloatBarrier
+\subsection{Ruolo degli Attributi e Quasi-Identificatori}
+\label{subsec:dm-priv-attributes-qi}
+
+Rispetto alla privacy, gli attributi di una tabella svolgono tre ruoli distinti:
+\begin{itemize}
+    \item \textbf{Identificatori espliciti} (\textit{explicit identifiers}): consentono di risalire direttamente all'individuo e vengono rimossi prima della pubblicazione.
+    \item \textbf{Quasi-identificatori} (\textit{quasi-identifiers}): da soli non identificano un singolo soggetto, ma combinati tra loro o con fonti esterne possono re-identificarlo.
+    \item \textbf{Attributi sensibili} (\textit{sensitive attributes}): contengono le informazioni riservate da tutelare (la loro presenza non \`e obbligatoria in ogni dataset).
+\end{itemize}
+
+Nella \autoref{tab:dm-priv-roles-example}, \texttt{Nome} \`e l'identificatore esplicito, \{\texttt{Data di nascita}, \texttt{Sesso}, \texttt{ZIP}\} formano i quasi-identificatori e \texttt{Malattia} \`e l'attributo sensibile. Rimuovere solo \texttt{Nome} non basta: chi conosce data di nascita, sesso e codice postale di una persona pu\`o comunque ritrovare il suo record e scoprirne la patologia. L'obiettivo primario della tutela della privacy consiste dunque nel \textbf{disassociare gli individui dalle informazioni sensibili che li riguardano}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}l l l l l@{}}
+\toprule
+\textbf{Nome} & \textbf{Data di nascita} & \textbf{Sesso} & \textbf{ZIP} & \textbf{Malattia} \\
+\midrule
+Andre & 21/1/79 & Male & 53715 & Influenza \\
+Beth & 10/1/81 & Female & 55410 & Epatite \\
+Carol & 1/10/44 & Female & 90210 & Bronchite \\
+Dan & 21/2/84 & Male & 02174 & Distorsione della caviglia \\
+Ellen & 19/4/72 & Female & 02237 & AIDS \\
+\bottomrule
+\end{tabular}
+\caption{Esempio di distinzione tra identificatore esplicito (\texttt{Nome}), quasi-identificatori (\texttt{Data di nascita}, \texttt{Sesso}, \texttt{ZIP}) e attributo sensibile (\texttt{Malattia}).}
+\label{tab:dm-priv-roles-example}
+\end{table}
+
+Il concetto di \textbf{quasi-identificatore} fu introdotto da Tore Dalenius nel 1986~\cite{dalenius1986}. Oltre al caso del Massachusetts, i quasi-identificatori sono stati sfruttati anche per re-identificare partecipanti del \textit{Personal Genome Project} (incrociando dati genetici con registri elettorali pubblici, da Sweeney, Abu e Winn) e per de-anonimizzare i dati pubblicati da \textit{Netflix} (da Narayanan e Shmatikov).
+
+Formalmente, dato un insieme di attributi $A = \{a_1, a_2, \ldots, a_n\}$ e un dataset $D$ definito su $A$, un quasi-identificatore \`e un sottoinsieme $QI \subseteq A$ la cui pubblicazione va controllata. Su uno stesso dataset possono esistere pi\`u quasi-identificatori rilevanti: ad esempio, nella \autoref{tab:dm-priv-qi-dataset} (con date nel formato mese/giorno/anno) si possono considerare sia $QI_1 = \{\text{ZIP},$ $\text{Date of Birth},$ $\text{Ethnicity}\}$ sia $QI_2 = \{\text{ZIP},$ $\text{Date of Birth},$ $\text{Gender},$ $\text{Marital Status}\}$.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}r l l l l l l@{}}
+\toprule
+\textbf{N} & \textbf{Ethnicity} & \textbf{Date of Birth} & \textbf{Gender} & \textbf{ZIP} & \textbf{Marital Status} & \textbf{Problem} \\
+\midrule
+1 & AfrAm & 09/27/64 & Male & 02139 & Divorced & Obesity \\
+2 & AfrAm & 09/30/64 & Male & 02139 & Divorced & Hypertension \\
+3 & AfrAm & 04/18/64 & Male & 02139 & Married & Chest pain \\
+4 & AfrAm & 04/15/64 & Male & 02139 & Married & Chest pain \\
+5 & AfrAm & 09/15/64 & Male & 02138 & Married & Shortness of breath \\
+6 & Caucasian & 03/13/63 & Male & 02141 & Married & Hypertension \\
+7 & Caucasian & 03/18/63 & Male & 02141 & Married & Shortness of breath \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Dataset sanitario esemplificativo con diversi possibili insiemi di quasi-identificatori ($QI_1$ e $QI_2$).}
+\label{tab:dm-priv-qi-dataset}
+\end{table}
+
+% =========================================================================
+% SEZIONE 3: K-ANONYMITY
+% =========================================================================
+\FloatBarrier
+\section{Il Modello della \texorpdfstring{$k$-Anonymity}{k-Anonymity}}
+\label{sec:dm-priv-k-anonymity}
+
+\subsection{Formalizzazione, Classi di Equivalenza e Verifica su Dataset}
+\label{subsec:dm-priv-k-anon-def}
+
+Proposto nel 1998 da Pierangela Samarati e Latanya Sweeney~\cite{samarati1998}, il modello della \textbf{$k$-anonymity} mira a proteggere l'identit\`a degli individui consentendo al contempo la pubblicazione di dati veritieri. Sia $T$ un dataset definito sugli attributi $A = \{a_1, a_2, \ldots, a_n\}$ e sia $QI_T$ l'insieme dei suoi quasi-identificatori: la tabella $T$ soddisfa la \textbf{$k$-anonymity} se e solo se, per ogni $QI \in QI_T$, ogni combinazione di valori degli attributi di $QI$ presente nella tabella compare \textbf{almeno $k$ volte}.
+
+L'insieme dei record che condividono gli stessi valori su un dato quasi-identificatore forma una \textbf{classe di equivalenza} (\textit{equivalence class}). Garantire che ogni classe abbia dimensione almeno $k$ nasconde ciascun individuo in mezzo ad almeno altri $k - 1$ individui, impedendo di collegare un soggetto a uno specifico record con confidenza superiore a $1/k$. Un limite strutturale del modello \`e che nel verificare tale condizione \textbf{gli attributi sensibili non vengono presi in considerazione}.
+
+Consideriamo la versione estesa di $11$ record (\autoref{tab:dm-priv-11rec}), in cui gli identificatori espliciti \texttt{SSN} e \texttt{Name} sono gi\`a stati svuotati. Il livello di $k$-anonimato dipende strettamente dal quasi-identificatore scelto:
+\begin{itemize}
+    \item Rispetto a $QI = \{\text{Ethnicity}, \text{Gender}, \text{Marital Status}\}$, le classi di equivalenza sono cinque: \texttt{(AfrAm, Male, Divorced)} (record 1, 2: size $2$), \texttt{(AfrAm, Male, Married)} (record 3, 4, 5: size $3$), \texttt{(Caucasian, Male, Married)} (record 6, 7: size $2$), \texttt{(Caucasian, Female, Married)} (record 8, 9: size $2$) e \texttt{(Caucasian, Female, Single)} (record 10, 11: size $2$). Poich\'e ogni classe ha almeno $2$ record (ma non tutte ne hanno $3$), la tabella \`e \textbf{2-anonima}.
+    \item Aggiungendo anche il codice postale, cio\`e considerando \texttt{Ethnicity}, \texttt{Gender}, \texttt{Marital Status} e \texttt{ZIP}, la classe \texttt{(AfrAm, Male, Married)} si spezza in due gruppi: i record 3 e 4 (\texttt{02139}, size $2$) e il solo record 5 (\texttt{02138}, size $1$). La presenza di un singleton riduce la tabella a \textbf{1-anonima}.
+    \item Rispetto a $QI = \{\text{Date of Birth}\}$, tutte le date sono distinte (ogni classe ha size $1$), per cui la tabella \`e soltanto \textbf{1-anonima}.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}r l l l l l l l l@{}}
+\toprule
+\textbf{N} & \textbf{SSN} & \textbf{Name} & \textbf{Ethnicity} & \textbf{Date of Birth} & \textbf{Gender} & \textbf{ZIP} & \textbf{Marital Status} & \textbf{Problem} \\
+\midrule
+1 & --- & --- & AfrAm & 09/27/64 & Male & 02139 & Divorced & Obesity \\
+2 & --- & --- & AfrAm & 09/30/64 & Male & 02139 & Divorced & Hypertension \\
+3 & --- & --- & AfrAm & 04/18/64 & Male & 02139 & Married & Chest pain \\
+4 & --- & --- & AfrAm & 04/15/64 & Male & 02139 & Married & Chest pain \\
+5 & --- & --- & AfrAm & 09/15/64 & Male & 02138 & Married & Shortness of breath \\
+6 & --- & --- & Caucasian & 03/13/63 & Male & 02141 & Married & Hypertension \\
+7 & --- & --- & Caucasian & 03/18/63 & Male & 02141 & Married & Shortness of breath \\
+8 & --- & --- & Caucasian & 09/13/64 & Female & 02138 & Married & Shortness of breath \\
+9 & --- & --- & Caucasian & 06/07/64 & Female & 02138 & Married & Obesity \\
+10 & --- & --- & Caucasian & 05/14/61 & Female & 02138 & Single & Chest pain \\
+11 & --- & --- & Caucasian & 05/08/61 & Female & 02138 & Single & Obesity \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Dataset sanitizzato di $11$ record impiegato per verificare il livello di $k$-anonymity al variare del quasi-identificatore.}
+\label{tab:dm-priv-11rec}
+\end{table}
+
+\FloatBarrier
+\subsection{Generalizzazione, Soppressione e Compromesso Privacy--Utilit\`a}
+\label{subsec:dm-priv-gen-sup}
+
+Per rendere $k$-anonimo un dataset si ricorre a due trasformazioni complementari:
+\begin{itemize}
+    \item \textbf{Generalizzazione} (\textit{generalization}): sostituisce i valori specifici con valori pi\`u generali risalendo una gerarchia di dominio (\textit{roll-up}). Ad esempio, i codici postali $10149$ e $10126$ vengono resi indistinguibili oscurando le ultime due cifre ($101\text{**}$), mentre le date $09/27/1964$ e $09/30/1964$ possono essere ricondotte al solo anno $1964$.
+    \item \textbf{Soppressione} (\textit{suppression}): rimuove dalla pubblicazione intere tuple isolate (\textit{outliers}) che costringerebbero a generalizzare in modo eccessivo il resto del dataset.
+\end{itemize}
+
+Applichiamo entrambe le tecniche a cinque microdati rispetto ai quasi-identificatori \texttt{Birthdate}, \texttt{Sex} e \texttt{Zipcode} per ottenere una tabella \textbf{2-anonima} (\autoref{tab:dm-priv-2anon}). Nel primo gruppo, i record \texttt{(21/1/79, Male, 53715)} e \texttt{(10/1/79, Female, 55410)} condividono mese e anno e la prima cifra del codice postale, ma differiscono per giorno, sesso e restanti cifre del CAP: vengono quindi generalizzati in \texttt{*/1/79}, \texttt{Person} e \texttt{5****}. Nel secondo gruppo, \texttt{(21/2/83, Male, 02274)} e \texttt{(19/4/82, Male, 02237)} condividono sesso, decennio di nascita e prime tre cifre del codice postale: il sesso \texttt{Male} viene mantenuto intatto, mentre data e CAP diventano \texttt{*/*/8*} e \texttt{022**}. Il record isolato \texttt{(1/10/44, Female, 90210)} viene infine \textbf{soppresso} e non pubblicato.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}l l l l l@{}}
+\toprule
+\textbf{Stato} & \textbf{Gruppo} & \textbf{Birthdate} & \textbf{Sex} & \textbf{Zipcode} \\
+\midrule
+Pubblicato & Group 1 & \texttt{*/1/79} & Person & \texttt{5****} \\
+Pubblicato & Group 1 & \texttt{*/1/79} & Person & \texttt{5****} \\
+Pubblicato & Group 2 & \texttt{*/*/8*} & Male & \texttt{022**} \\
+Pubblicato & Group 2 & \texttt{*/*/8*} & Male & \texttt{022**} \\
+\midrule
+Soppresso & --- & 1/10/44 & Female & 90210 \\
+\bottomrule
+\end{tabular}
+\caption{Risultato di una 2-anonimizzazione su cinque record mediante generalizzazione differenziata per gruppo e soppressione della tupla isolata.}
+\label{tab:dm-priv-2anon}
+\end{table}
+
+Questo esempio illustra anche il compromesso \textbf{Privacy versus Utility}: generalizzazione e soppressione comportano perdita di informazione, che pu\`o compromettere le analisi statistiche se spinta oltre il necessario. Nel secondo gruppo il sesso viene mantenuto perch\'e non viola il requisito, e nel primo si conserva il mese di nascita. Il principio guida \`e chiaro: \textbf{non anonimizzare i dati pi\`u di quanto sia necessario}.
+
+% =========================================================================
+% SEZIONE 4: VULNERABILITA K-ANONYMITY E L-DIVERSITY
+% =========================================================================
+\FloatBarrier
+\section{Vulnerabilit\`a della \texorpdfstring{$k$-Anonymity}{k-Anonymity} e Modello della \texorpdfstring{$l$-Diversity}{l-Diversity}}
+\label{sec:dm-priv-l-diversity}
+
+\subsection{Mancanza di Diversit\`a e Attacchi con Conoscenza Pregressa}
+\label{subsec:dm-priv-k-vuln}
+
+Sebbene la $k$-anonymity impedisca di identificare univocamente il record di un individuo tramite i quasi-identificatori, essa non garantisce la segretezza degli attributi sensibili. Si consideri la tabella 3-anonima di nove pazienti rispetto a $QI = \{\text{Zipcode}, \text{Age}\}$ riportata in \autoref{tab:dm-priv-3anon}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}l l l l@{}}
+\toprule
+\textbf{Classe} & \textbf{Zipcode} & \textbf{Age} & \textbf{Disease} \\
+\midrule
+1 & \texttt{476**} & \texttt{2*} & Heart Disease \\
+1 & \texttt{476**} & \texttt{2*} & Heart Disease \\
+1 & \texttt{476**} & \texttt{2*} & Heart Disease \\
+\midrule
+2 & \texttt{4790*} & $\ge 40$ & Flu \\
+2 & \texttt{4790*} & $\ge 40$ & Heart Disease \\
+2 & \texttt{4790*} & $\ge 40$ & Cancer \\
+\midrule
+3 & \texttt{476**} & \texttt{3*} & Heart Disease \\
+3 & \texttt{476**} & \texttt{3*} & Cancer \\
+3 & \texttt{476**} & \texttt{3*} & Cancer \\
+\bottomrule
+\end{tabular}
+\caption{Tabella sanitaria 3-anonima rispetto a $\{\text{Zipcode}, \text{Age}\}$ esposta ad attacchi di omogeneit\`a e di conoscenza pregressa.}
+\label{tab:dm-priv-3anon}
+\end{table}
+
+Due attacchi evidenziano le vulnerabilit\`a del modello:
+\begin{itemize}
+    \item \textbf{Mancanza di diversit\`a (omogeneit\`a)}: sapendo che Bob ha codice postale \texttt{47678} ed et\`a \texttt{27}, un attaccante lo colloca nella Classe 1 (\texttt{476**}, \texttt{2*}). Anche senza sapere quale dei tre record appartenga esattamente a Bob, tutti e tre riportano \texttt{Heart Disease}: la patologia di Bob viene quindi dedotta con certezza assoluta.
+    \item \textbf{Conoscenza pregressa (\textit{background knowledge})}: sapendo che Carl (\texttt{47673}, \texttt{36}) ricade nella Classe 3, la sola tabella lascia due opzioni possibili (\texttt{Heart Disease} o \texttt{Cancer}). Se per\`o l'attaccante possiede un'informazione esterna --- per esempio che il fratello di Carl soffre di una malattia cardiaca --- questa conoscenza aggiuntiva pu\`o combinarsi con la tabella per ridurre l'incertezza residua e restringere le ipotesi plausibili (nel caso in cui consenta di escludere la voce \texttt{Heart Disease}, rimarrebbero solo i due record associati a \texttt{Cancer}).
+\end{itemize}
+
+\FloatBarrier
+\subsection{\texorpdfstring{$l$-Diversity}{l-Diversity}, Inferenza Probabilistica e Similarity Attack}
+\label{subsec:dm-priv-l-div-limits}
+
+Per superare questi limiti si introduce la \textbf{$l$-diversity}, che richiede non solo la presenza di almeno $k$ record per classe, ma anche che \textbf{ogni classe di equivalenza contenga almeno $l$ valori sensibili ben rappresentati} (\textit{well-represented sensitive values}). Nella sua variante pi\`u semplice, la \textbf{distinct $l$-diversity}, si esige che in ciascuna classe compaiano almeno $l$ valori sensibili distinti (per esempio \texttt{Flu}, \texttt{Heart Disease} e \texttt{Cancer} soddisfano la distinct 3-diversity).
+
+Tuttavia, avere $l$ valori distinti non significa che siano ben bilanciati: in una classe di $10$ record contenente $8$ casi di \texttt{HIV}, $1$ di \texttt{Pneumonia} e $1$ di \texttt{Bronchitis}, la distinct 3-diversity \`e soddisfatta, ma la probabilit\`a che un individuo assegnato a quella classe soffra di HIV \`e pari a $8/10 = 80\%$, abilitando un'\textbf{inferenza probabilistica}.
+
+Un'ulteriore vulnerabilit\`a verso l'\textit{attribute disclosure} \`e il \textbf{similarity attack}, dovuto al fatto che la $l$-diversity ignora il significato semantico dei valori sensibili. Si osservi la tabella 3-diversa di \autoref{tab:dm-priv-3div}: se l'attaccante sa che Bob ha CAP \texttt{47678} ed et\`a \texttt{27}, lo assegna alla prima classe (\texttt{476**}, \texttt{2*}). Bench\'e i tre stipendi e le tre malattie siano formalmente distinti, lo stipendio di Bob risulta confinato nell'intervallo basso $[20\text{K}, 40\text{K}]$ (contro valori fino a \texttt{100K} nelle altre classi), e tutte e tre le patologie --- \texttt{Gastric Ulcer}, \texttt{Gastritis} e \texttt{Stomach Cancer} --- riguardano lo stomaco. L'attaccante apprende quindi sia che Bob percepisce uno stipendio relativamente basso sia che soffre di una malattia gastrica, anche senza identificare la singola riga.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}l l r l@{}}
+\toprule
+\textbf{Zipcode} & \textbf{Age} & \textbf{Salary} & \textbf{Disease} \\
+\midrule
+\texttt{476**} & \texttt{2*} & 20K & Gastric Ulcer \\
+\texttt{476**} & \texttt{2*} & 30K & Gastritis \\
+\texttt{476**} & \texttt{2*} & 40K & Stomach Cancer \\
+\midrule
+\texttt{4790*} & $\ge 40$ & 50K & Gastritis \\
+\texttt{4790*} & $\ge 40$ & 100K & Flu \\
+\texttt{4790*} & $\ge 40$ & 70K & Bronchitis \\
+\midrule
+\texttt{476**} & \texttt{3*} & 60K & Bronchitis \\
+\texttt{476**} & \texttt{3*} & 80K & Pneumonia \\
+\texttt{476**} & \texttt{3*} & 90K & Stomach Cancer \\
+\bottomrule
+\end{tabular}
+\caption{Tabella sanitaria 3-diversa vulnerabile al \textit{similarity attack}: nella prima classe gli stipendi sono tutti compresi tra $20\text{K}$ e $40\text{K}$ e tutte le diagnosi riguardano lo stomaco.}
+\label{tab:dm-priv-3div}
+\end{table}
+
+% =========================================================================
+% SEZIONE 5: RANDOMIZZAZIONE E PERTURBAZIONE ADDITIVA
+% =========================================================================
+\FloatBarrier
+\section{Approcci Basati sulla Randomizzazione e Perturbazione Additiva}
+\label{sec:dm-priv-randomization}
+
+Anzich\'e costruire classi di equivalenza con generalizzazione e soppressione, gli approcci basati sulla \textbf{randomizzazione} --- introdotti da Agrawal e Srikant~\cite{agrawal2000} --- aggiungono rumore casuale controllato ai valori individuali per proteggerli, preservando la possibilit\`a di ricostruire le propriet\`a statistiche complessive dei dati.
+
+Formalmente, siano $x_1, x_2, \ldots, x_n$ i valori originali estratti da una distribuzione sconosciuta $X$ ($x_i \sim X$) e siano $y_1, y_2, \ldots, y_n$ valori casuali estratti da una distribuzione nota $Y$, tipicamente uniforme $\operatorname{Uniform}(-\alpha, \alpha)$ oppure normale con media $\mu = 0$ e deviazione standard $\sigma$. Al posto dei dati originali si pubblicano i valori perturbati $x_1 + y_1, \ldots, x_n + y_n$. L'obiettivo del Data Mining non \`e risalire ai singoli $x_i$, ma stimare la distribuzione originaria $X$ conoscendo esclusivamente i valori perturbati e la distribuzione $Y$ del rumore.
+
+Questo schema \`e chiamato \textbf{perturbazione additiva} (\textit{additive perturbation}) ed \`e illustrato nella \autoref{fig:dm-priv-randomization}. Un componente \textit{Randomizer} modifica indipendentemente ciascun attributo: ad esempio, l'et\`a di Alice passa da $30$ a $65$ (aggiungendo $+35$) e lo stipendio da \texttt{70K} a \texttt{20K}; per un secondo individuo l'et\`a passa da $50$ a $25$ e lo stipendio da \texttt{40K} a \texttt{60K}. I valori perturbati vengono poi raccolti separatamente per attributo per ricostruire una stima delle distribuzioni originarie di \texttt{Age} e \texttt{Salary}, con l'obiettivo di preservare media, varianza, covarianza e pattern statistici globali senza esporre i singoli record.
+
+\begin{figure}[H]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={draw=navy, fill=codebackground, rounded corners=4pt, line width=0.9pt, align=center, inner sep=5pt, font=\footnotesize},
+    rand/.style={draw=crimson, fill=crimson!10, rounded corners=4pt, line width=1pt, align=center, inner sep=6pt, font=\footnotesize\bfseries},
+    rec/.style={draw=darkgreen, fill=darkgreen!10, rounded corners=4pt, line width=0.9pt, align=center, inner sep=5pt, font=\footnotesize},
+    arr/.style={->, >=stealth, line width=0.95pt, color=navy}
+]
+    % Dati originali
+    \node[box] (d1) at (0, 0.95) {\textbf{Alice}\\Age: 30, Salary: 70K};
+    \node[box] (d2) at (0, -0.95) {\textbf{Individuo 2}\\Age: 50, Salary: 40K};
+
+    % Randomizer
+    \node[rand, minimum width=2.2cm, minimum height=2.6cm] (r) at (3.3, 0) {Randomizer\\[3pt]{\scriptsize $+y_i \sim Y$}};
+
+    % Dati perturbati
+    \node[box, draw=crimson] (p1) at (6.7, 0.95) {\textbf{Alice (pert.)}\\Age: 65, Salary: 20K};
+    \node[box, draw=crimson] (p2) at (6.7, -0.95) {\textbf{Ind. 2 (pert.)}\\Age: 25, Salary: 60K};
+
+    % Ricostruzione distribuzioni
+    \node[rec] (ra) at (10.8, 0.95) {\textbf{Reconstruct}\\Distribution of Age};
+    \node[rec] (rs) at (10.8, -0.95) {\textbf{Reconstruct}\\Distribution of Salary};
+
+    \draw[arr] (d1.east) -- (d1.east -| r.west);
+    \draw[arr] (d2.east) -- (d2.east -| r.west);
+    \draw[arr, color=crimson] (p1.west -| r.east) -- (p1.west);
+    \draw[arr, color=crimson] (p2.west -| r.east) -- (p2.west);
+
+    % Collegamenti verso ricostruzione
+    \draw[arr, color=darkgreen] (p1.east) -- (ra.west);
+    \draw[arr, color=darkgreen] (p2.east) -- (ra.west);
+    \draw[arr, color=darkgreen] (p1.east) -- (rs.west);
+    \draw[arr, color=darkgreen] (p2.east) -- (rs.west);
+\end{tikzpicture}%
+}
+\caption{Schema della perturbazione additiva: i record originali passano attraverso un \textit{Randomizer} che aggiunge rumore noto; i valori perturbati alimentano separatamente la ricostruzione delle distribuzioni statistiche degli attributi.}
+\label{fig:dm-priv-randomization}
+\end{figure}
+
+% =========================================================================
+% SEZIONE 6: DIFFERENTIAL PRIVACY E MECCANISMI RANDOMIZZATI
+% =========================================================================
+\FloatBarrier
+\section{Differential Privacy e Meccanismi Randomizzati}
+\label{sec:dm-priv-dp}
+
+\subsection{Principio della Differential Privacy e Attacchi con Query Statistiche}
+\label{subsec:dm-priv-dp-attacks}
+
+Introdotta da Cynthia Dwork~\cite{dwork2006}, la \textbf{Differential Privacy} (privacy differenziale) formula una garanzia rigorosa dal punto di vista del singolo individuo: \textbf{il rischio per la privacy di una persona non dovrebbe aumentare per effetto della sua partecipazione a un database statistico}. In pratica, invece di restituire la risposta esatta di una query $q$, un livello intermedio aggiunge rumore casuale calibrato prima di consegnare il risultato al ricercatore (\autoref{fig:dm-priv-dp-arch}). Il rumore deve bilanciare due esigenze opposte: impedire di rivelare troppo sul database e mantenere la risposta sufficientemente accurata per l'analisi.
+
+\begin{figure}[H]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={draw=navy, fill=codebackground, rounded corners=4pt, line width=0.9pt, align=center, inner sep=6pt, font=\footnotesize, minimum height=1.2cm},
+    noise/.style={draw=crimson, fill=crimson!10, rounded corners=4pt, line width=1pt, align=center, inner sep=6pt, font=\footnotesize, minimum height=1.2cm},
+    arr/.style={->, >=stealth, line width=1pt, color=navy}
+]
+    \node[box, minimum width=2.2cm] (res) at (0,0) {\textbf{Ricercatore}};
+    \node[box, draw=darkgreen, fill=darkgreen!8, minimum width=2.4cm] (db) at (4.4,0) {\textbf{Database protetto}\\{\scriptsize Risposta vera $q(d)$}};
+    \node[noise, minimum width=2.7cm] (add) at (9.1,0) {\textbf{Aggiunta di rumore}\\{\scriptsize $q(d) + \eta$}};
+    \node[box, draw=crimson, fill=codebackground, minimum width=2.4cm] (lap) at (9.1,-2.05) {Distribuzione di Laplace\\{\scriptsize $\eta \sim \operatorname{Lap}(\lambda)$}};
+
+    \draw[arr] (res.east) -- node[above, font=\scriptsize] {Query $q$} (db.west);
+    \draw[arr, color=darkgreen] (db.east) -- node[above, font=\scriptsize] {$q(d)$} (add.west);
+    \draw[arr, color=crimson] (lap.north) -- node[right, font=\scriptsize] {$\eta$} (add.south);
+    \draw[arr, color=crimson] (add.north) -- ++(0,0.65) -| node[above, pos=0.25, font=\scriptsize] {Risposta perturbata $q(d)+\eta$} (res.north);
+\end{tikzpicture}%
+}
+\caption{Architettura concettuale della Differential Privacy con aggiunta di rumore estratto da una distribuzione di Laplace.}
+\label{fig:dm-priv-dp-arch}
+\end{figure}
+
+Un semplice attacco basato su due interrogazioni statistiche esatte mostra perch\'e questa protezione sia indispensabile. Supponiamo che un attaccante voglia sapere se Alice soffre di diabete e interroghi il database con due query:
+\begin{enumerate}
+    \item \textit{``Quante persone sono affette da diabete?''} $\longrightarrow\; q_1(D) = 4$.
+    \item \textit{``Quante persone, escludendo Alice, sono affette da diabete?''} $\longrightarrow\; q_2(D) = 3$.
+\end{enumerate}
+Sottraendo i due esiti ($4 - 3 = 1$), l'attaccante deduce con certezza che Alice ha il diabete senza mai accedere direttamente al suo record. Aggiungendo invece del rumore casuale alle risposte --- ad esempio $+1$ alla prima e $+2.5$ alla seconda --- il database restituisce rispettivamente $\widetilde{q_1}(D) = 5$ e $\widetilde{q_2}(D) = 5.5$ (\autoref{tab:dm-priv-dp-query-noise}): la differenza esatta non \`e pi\`u ricostruibile deterministicamente, e si osserva inoltre che una query di conteggio perturbata pu\`o assumere valori non interi. Questi due numeri servono solo a illustrare l'idea intuitiva: una vera garanzia di privacy richiede una condizione formale sulle probabilit\`a di uscita.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}Y r r r@{}}
+\toprule
+\textbf{Interrogazione} & \textbf{Risposta reale} & \textbf{Rumore} & \textbf{Pubblicata} \\
+\midrule
+Numero di persone affette da diabete & 4 & 1 & 5 \\
+Numero di persone affette da diabete (esclusa Alice) & 3 & 2.5 & 5.5 \\
+\bottomrule
+\end{tabularx}
+\caption{Effetto qualitativo dell'aggiunta di rumore sulle risposte a due query differenziali.}
+\label{tab:dm-priv-dp-query-noise}
+\end{table}
+
+\FloatBarrier
+\subsection{Meccanismo Randomizzato, \texorpdfstring{$\varepsilon$-Differential Privacy}{epsilon-Differential Privacy} e Privacy Budget}
+\label{subsec:dm-priv-eps-dp}
+
+Siano $\Omega$ l'insieme di tutti i possibili dataset, $\mathcal{R}$ l'insieme dei possibili risultati e $\mathcal{Q} = \{q : \Omega \longrightarrow \mathcal{R}\}$ la famiglia delle query considerate. Invece di restituire il valore deterministico $q(D)$, si impiega un \textbf{meccanismo randomizzato} (una funzione stocastica) $\mathcal{M} : \Omega \times \mathcal{Q} \longrightarrow \mathcal{R}$ che associa alla coppia $(D, q)$ una risposta perturbata $\widetilde{q(D)} \in \mathcal{R}$. In questo modo, lo stesso input pu\`o produrre output diversi con probabilit\`a (o densit\`a) ben definite, ostacolando l'inversione deterministica.
+
+Due dataset $D, D' \in \Omega$ sono detti \textbf{adiacenti} (notazione $D \sim D'$) se differiscono per un solo record, ossia se $D' = D \cup \{d\}$ o viceversa. Un meccanismo randomizzato $\mathcal{M}$ soddisfa la \textbf{$\varepsilon$-differential privacy} (con $\varepsilon > 0$) se, per ogni query $q$, per ogni coppia di dataset adiacenti $D \sim D'$ e per ogni possibile risultato $r \in \mathcal{R}$:
+\[
+    \frac{P(\mathcal{M}(q, D) = r)}{P(\mathcal{M}(q, D') = r)} \le e^{\varepsilon}.
+\]
+Nel caso di output continui, la condizione si legge come rapporto tra le corrispondenti densit\`a di probabilit\`a; inoltre, essendo l'adiacenza simmetrica, la disuguaglianza vale anche scambiando $D$ e $D'$. La presenza o l'assenza di un singolo record non pu\`o quindi modificare eccessivamente la distribuzione di probabilit\`a delle risposte.
+
+Il parametro $\varepsilon$ prende il nome di \textbf{privacy budget}. Quando $\varepsilon \longrightarrow 0$, si ha $e^{\varepsilon} \longrightarrow 1$, obbligando le due probabilit\`a $P(\mathcal{M}(q, D) = r)$ e $P(\mathcal{M}(q, D') = r)$ a essere quasi identiche: \textbf{pi\`u piccolo \`e $\varepsilon$, pi\`u forte \`e la garanzia di privacy}. Valori pi\`u grandi di $\varepsilon$ tollerano invece differenze maggiori tra dataset adiacenti, corrispondendo a una protezione meno restrittiva.
+
+% =========================================================================
+% SEZIONE 7: MECCANISMO DI LAPLACE E SENSIBILITA GLOBALE
+% =========================================================================
+\FloatBarrier
+\section{Il Meccanismo di Laplace e la Sensibilit\`a Globale}
+\label{sec:dm-priv-laplace-sensitivity}
+
+\subsection{Distribuzione di Laplace e Calibrazione del Parametro di Scala}
+\label{subsec:dm-priv-laplace-dist}
+
+Per rispondere con garanzia di $\varepsilon$-differential privacy a query numeriche si impiega il \textbf{meccanismo di Laplace} (\textit{Laplace Mechanism}), che somma al risultato esatto una realizzazione casuale estratta da una distribuzione di Laplace centrata in zero e con parametro di scala $b = \Delta q / \varepsilon$:
+\[
+    M(D) = q(D) + \operatorname{Laplace}\!\left(\frac{\Delta q}{\varepsilon}\right).
+\]
+La funzione di densit\`a della distribuzione di Laplace centrata in zero con scala $b$ \`e:
+\[
+    \operatorname{Lap}(x \mid b) = \frac{1}{2b} \exp\!\left(-\frac{|x|}{b}\right),
+\]
+caratterizzata da media nulla ($\operatorname{E}[\eta] = 0$), varianza $\operatorname{Var}(\eta) = 2b^2$, simmetria rispetto all'origine e massimo pari a $1/(2b)$ in $x = 0$.
+
+La \autoref{fig:dm-priv-laplace} confronta la densit\`a di Laplace per tre valori del parametro di scala ($b = 1$, $b = 2$ e $b = 5$, talvolta indicato nei grafici anche con $\sigma$, da non confondere con la deviazione standard gaussiana). Con $b = 1$ il picco \`e pi\`u alto ($0.5$) e il rumore rimane concentrato vicino allo zero; con $b = 2$ il picco scende a $0.25$; con $b = 5$ la curva si appiattisce ($0.1$) assegnando probabilit\`a maggiore a scostamenti ampi. Poich\'e $b = \Delta q / \varepsilon$, a parit\`a di sensibilit\`a ridurre $\varepsilon$ fa crescere $b$ e disperde maggiormente il rumore, rafforzando la privacy.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.85\columnwidth}{!}{%
+\begin{tikzpicture}[xscale=0.52, yscale=8.2]
+    % Griglia leggera
+    \draw[gray!25, thin] (-10,0) grid[xstep=2, ystep=0.1] (10,0.55);
+    % Assi
+    \draw[->, line width=0.9pt] (-10.5,0) -- (10.8,0) node[right, font=\footnotesize\bfseries] {$x$};
+    \draw[->, line width=0.9pt] (0,0) -- (0,0.6) node[above, font=\footnotesize\bfseries] {Densit\`a};
+
+    \foreach \x in {-10,-8,-6,-4,-2,2,4,6,8,10} {
+        \draw (\x,0.01) -- (\x,-0.01) node[below, font=\scriptsize] {\x};
+    }
+    \foreach \y in {0.1,0.2,0.3,0.4,0.5} {
+        \draw (-0.2,\y) -- (0.2,\y) node[left, font=\scriptsize, xshift=-2pt] {\y};
+    }
+
+    % Curve di Laplace: b=1 (crimson), b=2 (darkgreen), b=5 (navy)
+    \draw[crimson, line width=1.2pt, domain=-10:10, samples=161]
+        plot (\x, {0.5*exp(-abs(\x))});
+    \draw[darkgreen, line width=1.2pt, domain=-10:10, samples=161]
+        plot (\x, {0.25*exp(-abs(\x)/2)});
+    \draw[navy, line width=1.2pt, domain=-10:10, samples=161]
+        plot (\x, {0.1*exp(-abs(\x)/5)});
+
+    % Legenda
+    \node[draw=gray!50, fill=white, rounded corners=2pt, align=left, font=\scriptsize, anchor=north east] at (9.8,0.52) {
+        \textcolor{crimson}{\rule{12pt}{1.5pt}} $b = 1$ (picco $0.50$)\\
+        \textcolor{darkgreen}{\rule{12pt}{1.5pt}} $b = 2$ (picco $0.25$)\\
+        \textcolor{navy}{\rule{12pt}{1.5pt}} $b = 5$ (picco $0.10$)
+    };
+\end{tikzpicture}%
+}
+\caption{Densit\`a della distribuzione di Laplace centrata in zero per tre diversi valori del parametro di scala ($b = 1, 2, 5$).}
+\label{fig:dm-priv-laplace}
+\end{figure}
+
+\FloatBarrier
+\subsection{Sensibilit\`a Globale ed Esempi di Calcolo}
+\label{subsec:dm-priv-sensitivity}
+
+La \textbf{sensibilit\`a globale} (\textit{global sensitivity}) di una query $q$ misura la massima variazione che il risultato pu\`o subire tra due dataset adiacenti qualsiasi:
+\[
+    \Delta q = GS_1(q) = \max_{D \sim D'} \|q(D) - q(D')\|_1.
+\]
+Per query che restituiscono uno scalare, la norma $L_1$ coincide con il valore assoluto $|q(D) - q(D')|$. Il meccanismo di Laplace garantisce la $\varepsilon$-differential privacy scegliendo $b = GS_1(q)/\varepsilon$; se si utilizza un parametro inferiore ($b < GS_1(q)/\varepsilon$), la garanzia viene meno.
+
+La \autoref{tab:dm-priv-sensitivity} riassume due casi fondamentali di calcolo:
+\begin{itemize}
+    \item \textbf{Query di conteggio (\textit{count query})}: l'aggiunta o la rimozione di un singolo individuo cambia il conteggio al massimo di $1$ ($|q(D) - q(D')| \le 1$), per cui $\Delta q = 1$, $b = 1/\varepsilon$ e $M(D) = q(D) + \operatorname{Laplace}(1/\varepsilon)$.
+    \item \textbf{Query di somma su valori in $[0, 10]$}: sia $q(D) = \sum_{i=1}^n x_i$ con $x_i \in [0, 10]$. Nel caso \textbf{Add/Remove-One} ($D' = D \cup \{d\}$ o viceversa), la variazione massima si ha aggiungendo o togliendo un individuo con valore $10$, ottenendo $\Delta q = 10$. Nel caso \textbf{Replace-One} (sostituzione di un singolo record), la variazione massima si ha sostituendo $0$ con $10$, che porta nuovamente a $\Delta q = 10$. In entrambi i casi il parametro di scala \`e $b = 10/\varepsilon$ e la risposta perturbata diventa $M(D) = \sum_{i=1}^n x_i + \operatorname{Laplace}(10/\varepsilon)$.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}l Y c c@{}}
+\toprule
+\textbf{Tipologia di query} & \textbf{Relazione di adiacenza} & $\Delta q$ & \textbf{Scala $b$} \\
+\midrule
+Conteggio (\textit{count}) & Aggiunta o rimozione di un individuo & $1$ & $1/\varepsilon$ \\
+Somma di valori in $[0, 10]$ & Add/Remove-One & $10$ & $10/\varepsilon$ \\
+Somma di valori in $[0, 10]$ & Replace-One & $10$ & $10/\varepsilon$ \\
+\bottomrule
+\end{tabularx}
+\caption{Confronto tra sensibilit\`a globale $\Delta q$ e parametro di scala $b$ del meccanismo di Laplace a parit\`a di privacy budget $\varepsilon$.}
+\label{tab:dm-priv-sensitivity}
+\end{table}
+
+A parit\`a di privacy budget $\varepsilon$, la query di somma richiede dunque una scala di rumore dieci volte pi\`u ampia rispetto alla query di conteggio, riflettendo il fatto che un singolo individuo pu\`o spostare la somma fino a dieci unit\`a anzich\'e una sola.

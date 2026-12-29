@@ -1,5 +1,332 @@
 \FloatBarrier
-\section{Laboratorio Python: XAI e Assessing Privacy in XAI}
+\section{Laboratorio Python: Explainable AI su Dati Tabulari (XAI-Lib e LORE)}
 \label{ch:dm-lab-xai-privacy}
 
-\textit{Sezione in preparazione: i listati e gli esperimenti relativi a Explainable AI (XAI) e alla valutazione della privacy saranno integrati non appena il materiale di laboratorio del corso sarà disponibile.}
+Questo laboratorio illustra l'applicazione pratica dei principali metodi \textit{post-hoc} di spiegabilit\`a locale su dati tabulari --- \textbf{SHAP}, \textbf{LIME} e \textbf{LORE} --- introdotti nel Capitolo~\ref{ch:dm-explainable-ai} (dove sono anche disponibili gli approfondimenti teorici). Gli esperimenti spiegano le previsioni di classificatori \textit{Random Forest} addestrati sul dataset censuario \textbf{UCI Adult Income} (dati del 1994), il cui obiettivo binario (\texttt{class}) consiste nel predire se il reddito annuo di una persona superi o meno la soglia di $50\,000$ dollari (\texttt{<=50K} oppure \texttt{>50K}) sulla base di attributi socio-economici quali \texttt{age}, \texttt{workclass}, \texttt{education}, \texttt{marital-status}, \texttt{occupation}, \texttt{relationship}, \texttt{race}, \texttt{sex}, \texttt{capital-gain}, \texttt{capital-loss}, \texttt{hours-per-week} e \texttt{native-country}.
+
+Le prime due parti si appoggiano alla libreria \texttt{XAI-Lib}, mentre la terza utilizza il pacchetto dedicato \texttt{LORE\_sa}. I pacchetti richiesti si installano tramite \texttt{pip} dagli indirizzi ufficiali:
+\begin{itemize}
+    \item \texttt{pip install git+https://github.com/\allowbreak kdd-lab/XAI-Lib.git} (con \texttt{altair==4.2.2} per i grafici interattivi);
+    \item \texttt{pip install git+https://github.com/\allowbreak kdd-lab/LORE\_sa.git}.
+\end{itemize}
+
+\FloatBarrier
+\subsection{Preparazione del Dataset Adult e Modello Black-Box in XAI-Lib}
+\label{sec:dm-lab-xai-setup}
+
+La funzione \texttt{prepare\_dataframe(df, class\_field)} di \texttt{XAI-Lib} automatizza la preparazione dei dati tabellari per gli algoritmi di spiegazione: identifica le colonne numeriche e categoriche, individua le classi target, applica la codifica necessaria (portando la rappresentazione del dataset Adult a $105$ feature) e restituisce le mappature tra feature originali e codificate richieste dagli \textit{explainer}.
+
+Dopo una suddivisione stratificata $70\%/30\%$ tra training e test set con seme \texttt{random\_state=42}, si addestra una \textit{Random Forest} con $20$ alberi come modello black-box e la si incapsula tramite \texttt{sklearn\_classifier\_wrapper} per esporre un'interfaccia uniforme compatibile con tutti gli \textit{explainer} della libreria. Il Listato~\ref{lst:dm-lab-xai-setup} riporta la configurazione iniziale e la selezione dell'istanza di test analizzata con SHAP e LIME (indice \texttt{147} del training set, predetta come classe \texttt{0}).
+
+\begin{lstlisting}[style=pythoncode, label={lst:dm-lab-xai-setup}, caption={Caricamento del dataset Adult, preparazione tramite XAI-Lib e wrapper del modello black-box.}]
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import train_test_split
+from xailib.data_loaders.dataframe_loader import prepare_dataframe
+from xailib.models.sklearn_classifier_wrapper import sklearn_classifier_wrapper
+
+source_file = 'adult.csv'
+class_field = 'class'
+
+df = pd.read_csv(
+    source_file, skipinitialspace=True, na_values='?', keep_default_na=True
+)
+df, feature_names, class_values, numeric_columns, rdf, real_feature_names, \
+    features_map = prepare_dataframe(df, class_field)
+
+test_size = 0.3
+random_state = 42
+X_train, X_test, Y_train, Y_test = train_test_split(
+    df[feature_names], df[class_field],
+    test_size=test_size, random_state=random_state, stratify=df[class_field]
+)
+
+bb = RandomForestClassifier(n_estimators=20, random_state=random_state)
+bb.fit(X_train.values, Y_train.values)
+bbox = sklearn_classifier_wrapper(bb)
+
+idx = 147
+inst = X_train.iloc[idx].values
+print('True class:', Y_train.iloc[idx])
+print('Predicted class:', bb.predict(inst.reshape(1, -1)))
+\end{lstlisting}
+
+\FloatBarrier
+\subsection{Spiegazioni Locali con SHAP\texorpdfstring{\\}{ }(\texorpdfstring{\texttt{ShapXAITabularExplainer}}{ShapXAITabularExplainer})}
+\label{sec:dm-lab-xai-shap}
+
+\texttt{SHAP} attribuisce a ciascuna feature il proprio contributo marginale alla previsione individuale secondo la teoria dei valori di Shapley. Nel metodo \texttt{fit(config)} della classe \texttt{ShapXAITabularExplainer}, il dizionario di configurazione seleziona la strategia di stima in funzione della famiglia del modello predittivo (\texttt{'linear'}, \texttt{'tree'}, \texttt{'deep'} oppure \texttt{'kernel'}), instradando la chiamata alle corrispondenti classi della libreria \texttt{shap}. La \autoref{tab:dm-lab-shap-explainers} sintetizza le quattro varianti disponibili e la distinzione tra approcci \textit{model-specific} (che sfruttano la struttura interna del modello per ridurre il costo computazionale) e \textit{model-agnostic} (applicabili a qualsiasi predittore tramite interrogazioni di output).
+
+\begin{table}[H]
+\centering
+\caption{Confronto tra gli \textit{explainer} SHAP supportati da \texttt{ShapXAITabularExplainer}.}
+\label{tab:dm-lab-shap-explainers}
+\small
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}l p{4.2cm} c p{5.4cm}@{}}
+\toprule
+\textbf{Explainer} & \textbf{Tipo di modello} & \textbf{Model-agnostic} & \textbf{Caratteristiche principali} \\
+\midrule
+\textbf{LinearSHAP} & Modelli lineari (es.\ regressione lineare o logistica) & No & Calcola i valori SHAP sfruttando la struttura lineare del modello. \\
+\textbf{TreeSHAP} & Modelli basati su alberi (es.\ Decision Tree, Random Forest, XGBoost) & No & Sfrutta la topologia degli alberi per stimare i contributi in modo efficiente. \\
+\textbf{DeepSHAP} & Reti neurali profonde & No & Approssima i valori SHAP mediante tecniche basate su DeepLIFT. \\
+\textbf{KernelSHAP} & Qualsiasi modello predittivo & S\`i & Approssima i contributi con regressione lineare pesata su campioni perturbati; computazionalmente pi\`u oneroso. \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Poich\'e il modello black-box \`e una \textit{Random Forest}, si seleziona la variante \texttt{explainer='tree'} (\texttt{TreeExplainer}), usando come riferimento un sottoinsieme di $100$ istanze di training. L'array grezzo \texttt{exp.exp} restituito dalla chiamata \texttt{explainer.\allowbreak explain(inst)} ha forma $(105, 2)$ ($105$ feature codificate per $2$ classi): prima di invocare \texttt{exp.plot\_\allowbreak features\_\allowbreak importance()} \`e quindi necessario estrarre la colonna associata alla classe predetta (\texttt{raw\_arr[:, predicted\_class]}), come mostrato nel Listato~\ref{lst:dm-lab-xai-shap}.
+
+\begin{lstlisting}[style=pythoncode, label={lst:dm-lab-xai-shap}, caption={Generazione ed estrazione dei valori SHAP per la classe predetta tramite TreeExplainer.}]
+import numpy as np
+from xailib.explainers.shap_explainer_tab import ShapXAITabularExplainer
+
+explainer = ShapXAITabularExplainer(bbox, feature_names)
+config = {'explainer': 'tree', 'X_train': X_train.iloc[0:100].values}
+explainer.fit(config)
+
+exp = explainer.explain(inst)
+
+predicted_label = bb.predict(inst.reshape(1, -1))[0]
+predicted_class = np.where(bb.classes_ == predicted_label)[0][0]
+
+raw_arr = np.asarray(exp.exp)
+print('shape:', raw_arr.shape, 'n_features:', len(feature_names))
+
+exp.exp = raw_arr[:, predicted_class]
+exp.plot_features_importance()
+\end{lstlisting}
+
+Per l'istanza selezionata (classe predetta \texttt{0}), la \autoref{tab:dm-lab-shap-output} riassume le attribuzioni SHAP di maggiore entit\`a, sia positive sia negative.
+
+\begin{table}[H]
+\centering
+\caption{Principali attribuzioni SHAP (\texttt{TreeExplainer}) per l'istanza selezionata (classe \texttt{0}).}
+\label{tab:dm-lab-shap-output}
+\small
+\begin{tabular}{@{}l r@{}}
+\toprule
+\textbf{Feature} & \textbf{Valore SHAP} \\
+\midrule
+\texttt{marital-status=Married-civ-spouse} & $+0.058$ \\
+\texttt{relationship=Husband} & $+0.035$ \\
+\texttt{capital-gain} & $+0.021$ \\
+\texttt{age} & $+0.021$ \\
+\texttt{race=White} & $+0.019$ \\
+\texttt{occupation=Machine-op-inspct} & $+0.016$ \\
+\texttt{occupation=Exec-managerial} & $+0.013$ \\
+\texttt{hours-per-week} & $+0.011$ \\
+\texttt{education-num} & $+0.010$ \\
+\midrule
+\texttt{education=HS-grad} & $-0.008$ \\
+\texttt{sex=Female} & $-0.008$ \\
+\texttt{marital-status=Never-married} & $-0.010$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{noteblock}{Nota pratica sulla compatibilit\`a tra Altair e Pandas}
+\texttt{XAI-Lib} utilizza \texttt{altair==4.2.2} per produrre i grafici interattivi di importanza delle feature. Con versioni recenti di \texttt{pandas}, i tipi \texttt{pd.StringDtype} e gli scalari \texttt{np.generic} possono generare errori di serializzazione; il trasformatore personalizzato nel Listato~\ref{lst:dm-lab-xai-altair} risolve il problema convertendo i valori in tipi Python nativi prima della visualizzazione. Se si adotta una versione precedente e compatibile di \texttt{pandas}, questa accortezza non \`e necessaria.
+\end{noteblock}
+
+\begin{lstlisting}[style=pythoncode, label={lst:dm-lab-xai-altair}, caption={Trasformatore personalizzato per la compatibilit\`a tra Altair 4.2.2 e versioni recenti di Pandas.}]
+import altair as alt
+import numpy as np
+import pandas as pd
+
+def custom_data_transformer(data):
+    if isinstance(data, pd.DataFrame):
+        data = data.copy()
+        for col in data.columns:
+            if isinstance(data[col].dtype, pd.StringDtype):
+                data[col] = data[col].astype(object)
+        records = data.to_dict(orient='records')
+        for record in records:
+            for key, value in record.items():
+                if isinstance(value, np.generic):
+                    record[key] = value.item()
+                elif pd.api.types.is_scalar(value) and pd.isna(value):
+                    record[key] = None
+        return {'values': records}
+    return alt.to_values(data)
+
+alt.data_transformers.register('custom_transformer', custom_data_transformer)
+alt.data_transformers.enable('custom_transformer')
+\end{lstlisting}
+
+\FloatBarrier
+\subsection{Approssimazione Locale con LIME\texorpdfstring{\\}{ }(\texorpdfstring{\texttt{LimeXAITabularExplainer}}{LimeXAITabularExplainer})}
+\label{sec:dm-lab-xai-lime}
+
+\texttt{LIME} costruisce un modello lineare locale attorno all'istanza da spiegare, valutando le risposte della black box su campioni perturbati pesati per prossimit\`a. In \texttt{XAI-Lib}, la classe \texttt{LimeXAITabularExplainer} consente di controllare la generazione dell'intorno, la discretizzazione degli attributi continui e la selezione delle feature attraverso il dizionario \texttt{config}, riassunto nella \autoref{tab:dm-lab-lime-params}.
+
+\begin{table}[H]
+\centering
+\caption{Principali parametri di configurazione di \texttt{LimeXAITabularExplainer}.}
+\label{tab:dm-lab-lime-params}
+\small
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}l p{5.4cm} p{3.8cm} l@{}}
+\toprule
+\textbf{Parametro} & \textbf{Descrizione} & \textbf{Valori ammessi} & \textbf{Default} \\
+\midrule
+\texttt{feature\_selection} & Strategia di selezione delle feature pi\`u rilevanti per il surrogato locale. & \texttt{auto}, \texttt{forward\_selection}, \texttt{lasso\_path}, \texttt{highest\_weights}, \texttt{none} & \texttt{None} \\
+\texttt{discretize\_continuous} & Indica se discretizzare le feature continue in intervalli. & \texttt{True}, \texttt{False} & \texttt{False} \\
+\texttt{discretizer} & Strategia di discretizzazione delle feature continue. & \texttt{quartile}, \texttt{decile}, \texttt{entropy} & \texttt{quartile} \\
+\texttt{sample\_around\_instance} & Genera i campioni perturbati attorno all'istanza invece che alla media del training set. & \texttt{True}, \texttt{False} & \texttt{False} \\
+\texttt{kernel\_width} & Controlla la rapidit\`a con cui il peso dei campioni decade con la distanza. & Numero reale positivo & \texttt{None} \\
+\texttt{kernel} & Funzione personalizzata di pesatura per le istanze perturbate. & Funzione \textit{callable} & \texttt{None} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Impostare \texttt{feature\_selection='lasso\_path'} sfrutta un percorso di regolarizzazione LASSO per individuare un sottoinsieme compatto di attributi esplicativi; analogamente, \texttt{discretize\_continuous=True} pu\`o agevolare la leggibilit\`a delle variabili numeriche trasformandole in intervalli, mentre valori ridotti di \texttt{kernel\_width} concentrano l'approssimazione sui campioni pi\`u vicini all'istanza analizzata. Nel Listato~\ref{lst:dm-lab-xai-lime} viene eseguita la spiegazione locale sulla medesima istanza valutata con SHAP.
+
+\begin{lstlisting}[style=pythoncode, label={lst:dm-lab-xai-lime}, caption={Inizializzazione, addestramento e visualizzazione della spiegazione locale con LIME.}]
+from xailib.explainers.lime_explainer import LimeXAITabularExplainer
+
+limeExplainer = LimeXAITabularExplainer(bbox)
+config = {'feature_selection': 'lasso_path'}
+limeExplainer.fit(df, class_field, config)
+
+lime_exp = limeExplainer.explain(inst)
+print(lime_exp.exp.as_list())
+lime_exp.plot_features_importance()
+\end{lstlisting}
+
+La \autoref{tab:dm-lab-lime-output} elenca i dieci contributi restituiti dal metodo \texttt{as\_list()}. Dal confronto con SHAP emerge una forte convergenza sulle variabili socio-economiche dominanti --- in particolare \texttt{capital-gain}, \texttt{marital-status} (valore \texttt{Married-civ-spouse}), \texttt{relationship} (\texttt{Husband}), \texttt{education-num}, \texttt{age} e \texttt{hours-per-week} --- pur con pesi numerici diversi, dovuti alla distinta formulazione teorica (attribuzione additiva su coalizioni contro regressione lineare locale su perturbazioni).
+
+\begin{table}[H]
+\centering
+\caption{Prime dieci feature restituite da LIME (\texttt{lasso\_path}) per l'istanza selezionata.}
+\label{tab:dm-lab-lime-output}
+\small
+\begin{tabular}{@{}l r@{}}
+\toprule
+\textbf{Feature} & \textbf{Peso locale} \\
+\midrule
+\texttt{capital-gain} & $+0.153$ \\
+\texttt{marital-status=Married-civ-spouse} & $+0.070$ \\
+\texttt{education-num} & $+0.040$ \\
+\texttt{relationship=Husband} & $+0.033$ \\
+\texttt{age} & $+0.030$ \\
+\texttt{hours-per-week} & $+0.023$ \\
+\texttt{occupation=Prof-specialty} & $+0.020$ \\
+\texttt{occupation=Machine-op-inspct} & $-0.016$ \\
+\texttt{marital-status=Separated} & $+0.014$ \\
+\texttt{native-country=Italy} & $+0.014$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+\subsection{Regole e Controfattuali con LORE (\texorpdfstring{\texttt{LORE\_sa}}{LORE\_sa})}
+\label{sec:dm-lab-xai-lore}
+
+A differenza di SHAP e LIME, che restituiscono attribuzioni numeriche per singola feature, \textbf{LORE} genera spiegazioni simboliche basate su regole fattuali e controfattuali attraverso un albero di decisione locale addestrato su un intorno sintetico. La libreria \texttt{LORE\_sa} offre sia un'interfaccia rapida ad alto livello sia componenti modulari personalizzabili singolarmente.
+
+\FloatBarrier
+\subsubsection{Caricamento, Descrittore e Spiegazione ad Alto Livello}
+\label{subsec:dm-lab-lore-highlevel}
+
+La classe \texttt{TabularDataset.from\_csv} carica il file CSV nel dataframe interno \texttt{dataset.df} ($30\,162$ righe e $15$ colonne dopo la rimozione dei valori mancanti con \texttt{dropna(inplace=True)}) e costruisce automaticamente il dizionario \texttt{dataset.descriptor}, articolato nelle chiavi \texttt{numeric}, \texttt{categorical}, \texttt{ordinal} (non ancora implementata) e \texttt{target}. Dopo aver eliminato gli attributi ridondanti \texttt{fnlwgt} ed \texttt{education-num}, si aggiorna il descrittore tramite \texttt{update\_descriptor()}.
+
+Il modello black-box viene costruito come \textit{pipeline} \texttt{scikit-learn} che applica \texttt{StandardScaler} alle colonne numeriche \texttt{[0,8,9,10]} e \texttt{OrdinalEncoder} alle categoriche \texttt{[1,2,3,4,5,6,7,11]}, seguiti da una \textit{Random Forest} con $100$ alberi incapsulata in \texttt{sklearnBBox}. Il Listato~\ref{lst:dm-lab-lore-highlevel} mostra la spiegazione ad alto livello dell'istanza \texttt{10} mediante \texttt{TabularRandom\allowbreak GeneratorLore}.
+
+\begin{lstlisting}[style=pythoncode, label={lst:dm-lab-lore-highlevel}, caption={Caricamento del dataset, pipeline black-box e spiegazione ad alto livello con LORE\_sa.}]
+from lore_sa.bbox import sklearn_classifier_bbox
+from lore_sa.dataset import TabularDataset
+from lore_sa.lore import TabularRandomGeneratorLore
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import OrdinalEncoder, StandardScaler
+
+dataset = TabularDataset.from_csv('adult.csv', class_name='class')
+dataset.df.dropna(inplace=True)
+dataset.df.drop(['fnlwgt', 'education-num'], inplace=True, axis=1)
+dataset.update_descriptor()
+
+preprocessor = ColumnTransformer(transformers=[
+    ('num', StandardScaler(), [0, 8, 9, 10]),
+    ('cat', OrdinalEncoder(), [1, 2, 3, 4, 5, 6, 7, 11])
+])
+model = make_pipeline(
+    preprocessor, RandomForestClassifier(n_estimators=100, random_state=42)
+)
+
+X = dataset.df.loc[:, 'age':'native-country'].values
+y = dataset.df['class'].values
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.3, random_state=42, stratify=y
+)
+model.fit(X_train, y_train)
+bbox = sklearn_classifier_bbox.sklearnBBox(model)
+
+tabularLore = TabularRandomGeneratorLore(bbox, dataset)
+x = dataset.df.iloc[10][:-1]
+explanation = tabularLore.explain(x)
+print(explanation)
+\end{lstlisting}
+
+Il dizionario restituito da \texttt{explanation} registra una fedelt\`a locale \texttt{fidelity = 1.0} sull'intorno generato. La regola fattuale assegna l'istanza alla classe \texttt{<=50K} combinando vincoli numerici (\texttt{capital-gain <= 7132.51} e \texttt{capital-loss <= 2492.51}) con esclusioni categoriche (\texttt{education != Bachelors}, \texttt{marital-status != Divorced}, \texttt{relationship != Wife}, \texttt{occupation != Protective-serv} e i paesi \texttt{Cuba}, \texttt{Cambodia} e \texttt{Yugoslavia}). Contestualmente, LORE individua tre regole controfattuali che ribaltano la predizione in \texttt{>50K}, ciascuna associata alla variazione minima (\texttt{deltas}):
+\begin{itemize}
+    \item \texttt{capital-gain > 7132.51} (con \texttt{age > 18.23});
+    \item \texttt{capital-loss > 2092.32} (con \texttt{occupation = Protective-serv});
+    \item \texttt{capital-loss > 2492.51} (con \texttt{capital-loss <= 2818.84}).
+\end{itemize}
+Tra le importanze locali stimate sull'albero surrogato spiccano \texttt{capital-gain} ($0.683$), \texttt{age} ($0.159$) e \texttt{capital-loss} ($0.015$), mentre \texttt{hours-per-week} ha peso trascurabile ($\approx 0.00006$) e gli attributi categorici risultano nulli.
+
+\FloatBarrier
+\subsubsection{Decomposizione Modulare della Pipeline LORE}
+\label{subsec:dm-lab-lore-modular}
+
+Dietro l'interfaccia \texttt{TabularRandomGeneratorLore}, la metodologia LORE si scompone in quattro moduli indipendenti e personalizzabili:
+\begin{enumerate}
+    \item \textbf{Codifica e decodifica reversibile} (\texttt{ColumnTransformerEnc}): applica una trasformazione \textit{one-hot} coerente con \texttt{dataset.descriptor} e fornisce i metodi \texttt{encode} e \texttt{decode} per passare dallo spazio originario a quello numerico usato dal generatore e dall'albero surrogato;
+    \item \textbf{Generazione dell'intorno sintetico}: genera campioni attorno all'istanza codificata tramite \texttt{RandomGenerator} (controllando la proporzione delle classi con \texttt{ocr=0.1}); la libreria mette inoltre a disposizione \texttt{GeneticGenerator} per raffinare l'intorno mediante algoritmo genetico, secondo la formulazione descritta nel Capitolo~\ref{ch:dm-explainable-ai};
+    \item \textbf{Modello surrogato locale} (\texttt{DecisionTreeSurrogate}): decodifica l'intorno per interrogarlo con la black box (\texttt{bbox.predict}), ricodifica le etichette ottenute e addestra un classificatore \texttt{DecisionTreeClassifier} con \texttt{class\_weight='balanced'} e \texttt{random\_state=42};
+    \item \textbf{Estrazione delle regole}: ricava la regola fattuale tramite il metodo \texttt{get\_rule} e le regole controfattuali minime tramite il metodo \texttt{get\_counterfactual\_rules} di \texttt{dt}.
+\end{enumerate}
+
+Il Listato~\ref{lst:dm-lab-lore-modular} implementa manualmente questa pipeline a quattro stadi sulla stessa istanza di indice \texttt{10}.
+
+\begin{lstlisting}[style=pythoncode, label={lst:dm-lab-lore-modular}, caption={Costruzione esplicita della pipeline modulare di LORE\_sa in quattro stadi.}]
+from lore_sa.encoder_decoder import ColumnTransformerEnc
+from lore_sa.neighgen import RandomGenerator
+from lore_sa.surrogate import DecisionTreeSurrogate
+
+tabular_enc = ColumnTransformerEnc(dataset.descriptor)
+x = dataset.df.iloc[10][:-1]
+z = tabular_enc.encode([x.values])[0]
+
+# Generazione dell'intorno sintetico (100 istanze)
+gen = RandomGenerator(bbox=bbox, dataset=dataset, encoder=tabular_enc, ocr=0.1)
+neighbour = gen.generate(z, 100, dataset.descriptor, tabular_enc)
+
+# Etichettatura tramite black-box e addestramento del surrogato
+neighb_train_X = tabular_enc.decode(neighbour)
+neighb_train_y = bbox.predict(neighb_train_X)
+neighb_train_yz = tabular_enc.encode_target_class(
+    neighb_train_y.reshape(-1, 1)
+).squeeze()
+
+dt = DecisionTreeSurrogate()
+dt.train(neighbour, neighb_train_yz)
+
+# Estrazione della regola fattuale e delle regole controfattuali
+rule = dt.get_rule(z, tabular_enc)
+print('Factual rule:', rule)
+
+crules, deltas = dt.get_counterfactual_rules(
+    z, neighbour, neighb_train_yz, tabular_enc
+)
+print('Counterfactual rules:')
+for c in crules:
+    print(c)
+\end{lstlisting}
+
+Nell'esecuzione riportata si ottiene una regola fattuale molto compatta --- \texttt{capital-gain <= 5668.06} e \texttt{native-country=Canada = False} $\Rightarrow$ \texttt{class = <=50K} --- accompagnata dalla regola controfattuale \texttt{capital-gain > 5668.06} $\Rightarrow$ \texttt{class = >50K}. Il confronto tra questa esecuzione e quella ad alto livello evidenzia come, cambiando il campionamento sintetico dell'intorno, la soglia decisionale sul guadagno in conto capitale e la complessit\`a dell'albero surrogato possano variare sensibilmente, confermando l'importanza di valutare la stabilit\`a e la fedelt\`a locale delle spiegazioni \textit{post-hoc}.

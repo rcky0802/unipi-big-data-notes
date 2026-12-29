@@ -1,0 +1,668 @@
+\chapter{Explainable Artificial Intelligence (XAI)}
+\label{ch:dm-explainable-ai}
+
+% =========================================================================
+% SEZIONE 1: FONDAMENTI, MOTIVAZIONI E DIMENSIONI DELLA XAI
+% =========================================================================
+\section{Fondamenti, Motivazioni e Dimensioni dell'Explainable AI}
+\label{sec:dm-xai-foundations}
+
+\subsection{Esplicabilit\`a, Interpretabilit\`a, Black Box e Decisioni Assistite dall'IA}
+\label{subsec:dm-xai-concepts}
+
+L'\textbf{Explainable Artificial Intelligence (XAI)} studia e sviluppa metodologie per progettare modelli di intelligenza artificiale intrinsecamente comprensibili oppure per affiancare modelli gi\`a esistenti con spiegazioni accessibili della loro logica interna e dei loro risultati. Non si tratta dunque soltanto di ottenere previsioni accurate, ma di rendere il processo decisionale intellegibile agli esseri umani.
+
+In questo contesto l'\textbf{esplicabilit\`a} (\textit{explicability}) riunisce due esigenze complementari: l'\textbf{intelligibility}, che risponde alla domanda \textit{``Come funziona?''} adattando la spiegazione alle competenze di utenti sia non esperti (pazienti, clienti) sia esperti (progettisti, ingegneri); e l'\textbf{accountability}, che risponde alla domanda \textit{``Chi ne \`e responsabile?''}, riconducendo le decisioni automatiche a responsabilit\`a chiare. In senso stretto, come formulato da Doshi-Velez e Kim~\cite{doshi2017}, l'\textbf{interpretabilit\`a} (\textit{interpretability}) \`e la capacit\`a di spiegare o attribuire significato a un modello o ai suoi esiti in termini comprensibili a un essere umano: una struttura tecnicamente nota ma troppo intricata da seguire resta comunque non interpretabile.
+
+Nel supporto alle scelte umane occorre distinguere tra decisioni prese direttamente dall'algoritmo ($\text{AI model output} \longrightarrow \text{Decision}$) e \textbf{AI-assisted decision making}, in cui l'uscita del modello viene integrata con informazioni di contesto e vagliata da un decisore umano:
+\begin{align*}
+    \text{AI model output} + \text{Other information}
+    &\;\longrightarrow\; \text{Human consideration} \\
+    &\;\longrightarrow\; \text{Decision}.
+\end{align*}
+Proprio in questo secondo scenario la spiegabilit\`a diventa essenziale, perch\'e consente alla persona di valutare criticamente il suggerimento ricevuto. Quando invece il funzionamento interno di un modello \`e sconosciuto oppure tecnicamente noto ma non interpretabile dall'uomo, si parla di \textbf{black-box model}~\cite{guidotti2018survey}: un sistema opaco che riceve in ingresso un vettore di variabili $(x_1, x_2, x_3, x_4)$ e restituisce uscite $(y_1, y_2, y_3)$ senza rivelare in modo comprensibile il percorso logico che le lega.
+
+\FloatBarrier
+\subsection{Motivazioni Applicative, Diritto alla Spiegazione e Casi Reali}
+\label{subsec:dm-xai-motivations}
+
+L'esigenza di aprire la scatola nera emerge con forza nei domini ad alto impatto sociale: nella \textbf{giustizia penale} (dinieghi erronei, previsione della recidiva, distribuzione iniqua delle forze di polizia), nella \textbf{finanza} (\textit{credit scoring}, concessione di prestiti, preventivi assicurativi) e nella \textbf{sanit\`a}, dove il sistema di IA si inserisce come terzo attore nella relazione medico--paziente e pone vincoli severi di validazione e apprendimento da dati osservazionali (non essendo etico assegnare cure casuali per addestrare un modello). Sul piano giuridico, il \textbf{Right of Explanation} richiamato dal GDPR (applicabile dal 25 maggio 2018) sottolinea il diritto delle persone coinvolte in decisioni automatizzate o profilazioni a ricevere informazioni significative sulla logica del processo decisionale.
+
+Due esempi celebri mostrano i rischi concreti di modelli opachi. Il primo \`e la discriminazione algoritmica~\cite{romei2014} emersa nel caso \textbf{COMPAS} per la previsione della recidiva (\autoref{tab:dm-xai-compas}): Dylan Fugett ottenne un punteggio pari a $3$ (\textit{Low Risk}) nonostante arresti successivi per droga, mentre Bernard Parker ricevette il punteggio massimo $10$ (\textit{High Risk}) pur senza reati successivi nel confronto riportato. Il secondo riguarda la \textbf{dipendenza dallo sfondo} nei classificatori di immagini: un modello addestrato su fotografie di carri armati su terreno erboso con cielo azzurro contro immagini in ambiente desertico pu\`o finire per decidere sulla base dello sfondo anzich\'e del veicolo stesso. Spiegare le decisioni algoritmiche tutela e amplia dunque l'autonomia umana.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}l Y Y@{}}
+\toprule
+\textbf{Caratteristica} & \textbf{Dylan Fugett} & \textbf{Bernard Parker} \\
+\midrule
+Reato precedente & Tentativo di furto con scasso (arresto per cocaina e marijuana) & Resistenza all'arresto senza violenza \\
+Reati successivi & Tre episodi di possesso di droga & Nessuno \\
+Punteggio di rischio & 3 & 10 \\
+Categoria assegnata & Low Risk & High Risk \\
+\bottomrule
+\end{tabularx}
+\caption{Confronto tra due valutazioni del sistema COMPAS per la previsione della recidiva criminale.}
+\label{tab:dm-xai-compas}
+\end{table}
+
+\FloatBarrier
+\subsection{Dimensioni, Desiderata, Modelli Interpretabili, Controfattuali e Complessit\`a}
+\label{subsec:dm-xai-desiderata-models}
+
+L'interpretabilit\`a si declina su quattro dimensioni principali: \textbf{Global Interpretability} (comprendere la logica dell'intero modello), \textbf{Local Interpretability} (chiarire il motivo di una singola decisione), \textbf{Time Limitation} (il tempo disponibile all'utente per analizzare la spiegazione) e \textbf{Nature of User Expertise} (le conoscenze pregresse del destinatario). Tra le propriet\`a desiderabili (\textit{desiderata}) di un modello interpretabile figurano:
+\begin{itemize}
+    \item \textbf{Interpretability (Comprehensibility)}~\cite{freitas2014}: grado di comprensibilit\`a umana, tipicamente approssimato tramite la semplicit\`a (bassa complessit\`a) del modello.
+    \item \textbf{Fidelity}: fedelt\`a con cui un modello interpretabile riproduce il comportamento della black box che intende spiegare (distinta dall'\textbf{accuracy}, che misura invece la capacit\`a predittiva su istanze non viste).
+    \item \textbf{Fairness} e \textbf{Privacy}: assenza di discriminazioni ingiuste verso gruppi di individui e tutela delle informazioni sensibili personali.
+    \item \textbf{Respect Monotonicity}: variazioni monotone di una feature producono effetti monotoni sulla probabilit\`a di classe.
+    \item \textbf{Usability}: facilit\`a d'uso della spiegazione (forme interattive e interrogabili risultano pi\`u efficaci di testi statici).
+\end{itemize}
+
+Tre famiglie di modelli sono tradizionalmente riconosciute come intrinsecamente interpretabili:
+\begin{itemize}
+    \item \textbf{Decision Tree}: percorsi di condizioni facilmente leggibili dalla radice alle foglie, come nell'albero di sopravvivenza di \autoref{fig:dm-xai-titanic-tree} basato su sesso, classe del passeggero (\texttt{Pclass}) ed et\`a.
+    \item \textbf{Linear Model}: il peso e il segno dei contributi delle singole feature spiegano direttamente la previsione. Sempre sulla sopravvivenza, con probabilit\`a prevista $p(\text{survived}=\text{yes} \mid X) = 0.671$ (outcome \texttt{YES}), \texttt{Pclass = 3rd} contribuisce per $-0.344$, \texttt{Age = 52} per $-0.034$ e \texttt{Sex = Female} per $+1.194$ (effetto positivo dominante).
+    \item \textbf{Decision Rules}: congiunzioni esplicite del tipo $\text{condition}_1 \land \text{condition}_2 \land \text{condition}_3 \Rightarrow \text{outcome}$, che isolano esattamente le premesse responsabili della decisione.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.78\columnwidth}{!}{%
+\begin{tikzpicture}[
+    qnode/.style={draw=navy, fill=codebackground, rounded corners=4pt, line width=0.9pt, align=center, font=\footnotesize\bfseries, minimum width=1.9cm, minimum height=0.75cm},
+    leafok/.style={draw=darkgreen, fill=darkgreen!12, rounded corners=3pt, line width=0.9pt, align=center, font=\scriptsize\bfseries, minimum width=1.9cm, minimum height=0.68cm},
+    leafno/.style={draw=crimson, fill=crimson!12, rounded corners=3pt, line width=0.9pt, align=center, font=\scriptsize\bfseries, minimum width=1.9cm, minimum height=0.68cm},
+    arr/.style={->, >=stealth, line width=0.9pt, color=navy}
+]
+    \node[qnode] (root) at (0, 2.2) {Sex?};
+    \node[qnode] (pc)   at (-2.8, 0.8) {Pclass?};
+    \node[qnode] (ag)   at (2.8, 0.8)  {Age?};
+
+    \node[leafok] (s1) at (-4.1, -0.8) {Survived};
+    \node[leafno] (n1) at (-1.5, -0.8) {Not survived};
+    \node[leafok] (s2) at (1.5, -0.8)  {Survived};
+    \node[leafno] (n2) at (4.1, -0.8)  {Not survived};
+
+    \draw[arr] (root) -- node[above left, font=\scriptsize] {Female} (pc);
+    \draw[arr] (root) -- node[above right, font=\scriptsize] {Male} (ag);
+    \draw[arr] (pc) -- node[left, font=\scriptsize] {1st/2nd} (s1);
+    \draw[arr] (pc) -- node[right, font=\scriptsize] {3rd} (n1);
+    \draw[arr] (ag) -- node[left, font=\scriptsize] {$\le 14$} (s2);
+    \draw[arr] (ag) -- node[right, font=\scriptsize] {$> 14$} (n2);
+\end{tikzpicture}%
+}
+\caption{Albero di decisione interpretabile per la classificazione della sopravvivenza in base a sesso, classe (\texttt{Pclass}) ed et\`a.}
+\label{fig:dm-xai-titanic-tree}
+\end{figure}
+
+Accanto ai modelli diretti esistono spiegazioni di tipo diverso, come le \textbf{counterfactual explanations}~\cite{mcgrath2018}. Di fronte al rifiuto di una richiesta di credito, il sistema non elenca soltanto i valori troppo alti o troppo bassi, ma indica le variazioni minime necessarie per ribaltare l'esito (\autoref{tab:dm-xai-cf-credit}): ridurre \texttt{Net Fraction Install Burden} di $58$, ridurre \texttt{Net Fraction Revolving Burden} di $66$, diminuire di $1$ \texttt{Num Bank 2 Natl Trades W High Utilization}, diminuire di $2$ \texttt{Num Revolving Trades W Balance}, aumentare di $15$ \texttt{Num Satisfactory Trades} e incrementare \texttt{M Since Oldest Trade Open}, lasciando invariato \texttt{Max Delq Ever}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}Y l@{}}
+\toprule
+\textbf{Feature creditizia} & \textbf{Modifica suggerita} \\
+\midrule
+\texttt{Net Fraction Install Burden} & Diminuzione di $58$ \\
+\texttt{M Since Oldest Trade Open} & Incremento \\
+\texttt{Max Delq Ever} & Nessuna variazione evidenziata \\
+\texttt{Net Fraction Revolving Burden} & Diminuzione di $66$ \\
+\texttt{Num Bank 2 Natl Trades W High Utilization} & Diminuzione di $1$ \\
+\texttt{Num Revolving Trades W Balance} & Diminuzione di $2$ \\
+\texttt{Num Satisfactory Trades} & Aumento di $15$ \\
+\bottomrule
+\end{tabularx}
+\caption{Esempio di spiegazione controfattuale per una richiesta di finanziamento rifiutata~\cite{mcgrath2018}.}
+\label{tab:dm-xai-cf-credit}
+\end{table}
+
+La \textbf{complessit\`a} di un modello costituisce il polo opposto all'interpretabilit\`a e viene stimata sulla dimensione del modello stesso: per un modello lineare coincide con il numero di pesi diversi da zero; per una regola decisionale con il numero di coppie attributo--valore nella premessa; per un albero di decisione la misurazione risulta invece pi\`u articolata e priva di un'unica metrica elementare.
+
+% =========================================================================
+% SEZIONE 2: OPEN THE BLACK BOX PROBLEMS E REVERSE ENGINEERING
+% =========================================================================
+\FloatBarrier
+\section{Open the Black Box Problems, Categorizzazione e Reverse Engineering}
+\label{sec:dm-xai-open-bb}
+
+\subsection{Tassonomia dei Problemi: XbD vs BBX}
+\label{subsec:dm-xai-xbd-bbx}
+
+I problemi di spiegazione si dividono in due grandi famiglie (\autoref{fig:dm-xai-open-bb}): il \textbf{Transparent Box Design} --- o \textbf{eXplanation by Design (XbD)}, in cui l'interpretabilit\`a \`e incorporata direttamente nel modello ($\text{Input} \to \text{Transparent System} \to \hat{y}$) --- e la \textbf{Black Box Explanation (BBX)}, in cui un sottosistema dedicato affianca una black box gi\`a addestrata per produrre spiegazioni separate dalle sue previsioni.
+
+\begin{figure}[H]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={draw=navy, fill=codebackground, rounded corners=4pt, line width=0.9pt, align=center, font=\footnotesize\bfseries, inner sep=5pt, minimum width=2.7cm},
+    bb/.style={draw=crimson, fill=crimson!10, rounded corners=4pt, line width=0.9pt, align=center, font=\footnotesize\bfseries, inner sep=5pt, minimum width=2.8cm},
+    ok/.style={draw=darkgreen, fill=darkgreen!10, rounded corners=4pt, line width=0.9pt, align=center, font=\footnotesize\bfseries, inner sep=5pt, minimum width=2.8cm},
+    arr/.style={->, >=stealth, line width=0.95pt, color=navy}
+]
+    % Sinistra: Tassonomia
+    \node[box] (root) at (0, 2.5) {Open the Black Box\\Problems};
+    \node[bb]  (bbx)  at (-2.1, 1.0) {Black Box Explanation\\(BBX)};
+    \node[ok]  (xbd)  at (2.1, 1.0)  {Transparent Box Design\\(XbD)};
+    \node[box, minimum width=2.05cm, font=\scriptsize] (m1) at (-3.7, -0.5) {Model\\Explanation};
+    \node[box, minimum width=2.05cm, font=\scriptsize] (m2) at (-1.45, -0.5) {Outcome\\Explanation};
+    \node[box, minimum width=2.05cm, font=\scriptsize] (m3) at (0.8, -0.5) {Model\\Inspection};
+
+    \draw[arr] (root) -- ++(0,-0.65) -| (bbx);
+    \draw[arr] (root) -- ++(0,-0.65) -| (xbd);
+    \draw[arr, color=crimson] (bbx) -- ++(0,-0.65) -| (m1);
+    \draw[arr, color=crimson] (bbx) -- ++(0,-0.65) -| (m2);
+    \draw[arr, color=crimson] (bbx) -- ++(0,-0.65) -| (m3);
+
+    % Destra: Architettura BBX
+    \begin{scope}[shift={(7.3, 0.85)}]
+        \node[box, minimum width=1.8cm] (in) at (-2.0, 0) {Input\\Data};
+        \node[bb, minimum width=2.65cm] (ai) at (1.1, 0.85) {Black-box\\AI System};
+        \node[ok, minimum width=2.65cm] (es) at (1.1, -0.85) {Explanation\\Subsystem};
+        \node[font=\footnotesize\bfseries] (yh) at (3.6, 0.85) {$\hat{y}$};
+        \node[font=\footnotesize\bfseries, color=darkgreen!80!black] (ex) at (3.85, -0.85) {Explanation};
+
+        \draw[arr] (in.east) -- ++(0.35,0) |- (ai.west);
+        \draw[arr] (in.east) -- ++(0.35,0) |- (es.west);
+        \draw[arr, color=crimson] (ai.east) -- (yh.west);
+        \draw[arr, color=darkgreen] (es.east) -- (ex.west);
+    \end{scope}
+\end{tikzpicture}%
+}
+\caption{Tassonomia degli \textit{Open the Black Box Problems} (sinistra) e architettura della \textit{Black Box Explanation} con sottosistema di spiegazione separato (destra).}
+\label{fig:dm-xai-open-bb}
+\end{figure}
+
+In un tipico problema di classificazione, un \textit{Black Box Learner} apprende dal training set un modello opaco che classifica nuove istanze $X = \{x_1, \ldots, x_n\}$. A partire da questo schema emergono quattro problemi distinti (\autoref{tab:dm-xai-four-problems}):
+\begin{itemize}
+    \item \textbf{Model Explanation Problem}: costruire un predittore interpretabile globale che imiti la logica complessiva della black box (ad esempio un insieme completo di regole meteo: $R_1$: \textit{Sunny} $\land$ \textit{not Windy} $\Rightarrow$ \textit{Yes}; $R_2$: \textit{Sunny} $\land$ \textit{Windy} $\Rightarrow$ \textit{No}; $R_3$: \textit{Overcast} $\Rightarrow$ \textit{Yes}; $R_4$: \textit{Rainy} $\land$ \textit{High Humidity} $\Rightarrow$ \textit{No}; $R_5$: \textit{Rainy} $\land$ \textit{Normal Humidity} $\Rightarrow$ \textit{Yes}).
+    \item \textbf{Outcome Explanation Problem}: spiegare una singola decisione $x$ tramite un predittore locale (nell'esempio meteo basta isolare la sola regola $R_1$).
+    \item \textbf{Model Inspection Problem}: produrre una rappresentazione visuale o testuale del comportamento della black box (ad esempio una curva non lineare che mostra come lo score medio del modello cresca con l'et\`a, affiancata dall'istogramma della variabile), senza costruire un nuovo classificatore surrogato.
+    \item \textbf{Transparent Box Design Problem}: addestrare direttamente un predittore intrinsecamente interpretabile tramite un \textit{Interpretable Learner} (le stesse regole meteo nascono ora direttamente come modello predittivo, non come approssimazione di una black box).
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}l Y Y@{}}
+\toprule
+\textbf{Problema} & \textbf{Obiettivo} & \textbf{Risultato} \\
+\midrule
+Model Explanation & Comprendere il comportamento complessivo della black box & Predittore interpretabile globale \\
+Outcome Explanation & Comprendere una singola decisione della black box & Spiegazione locale \\
+Model Inspection & Esplorare funzionamento o tendenze predittive della black box & Rappresentazione visuale o testuale \\
+Transparent Box Design & Progettare un modello interpretabile per costruzione & Predittore intrinsecamente interpretabile \\
+\bottomrule
+\end{tabularx}
+\caption{Confronto tra i quattro problemi fondamentali della spiegabilit\`a.}
+\label{tab:dm-xai-four-problems}
+\end{table}
+
+\FloatBarrier
+\subsection{Dimensioni di Categorizzazione e Reverse Engineering}
+\label{subsec:dm-xai-categorization-re}
+
+Secondo la rassegna di Guidotti et al.~\cite{guidotti2018survey}, i metodi di spiegazione si classificano lungo quattro assi: il \textbf{problema} affrontato, il tipo di \textbf{black box} (\texttt{NN}: Neural Network, \texttt{TE}: Tree Ensemble, \texttt{SVM}: Support Vector Machine, \texttt{DNN}: Deep Neural Network), la tipologia di \textbf{dati} in ingresso (\texttt{TAB}: dati tabulari come righe e colonne di attributi, \texttt{IMG}: immagini, \texttt{TXT}: testi) e l'\textbf{explanator}, ossia il formato della spiegazione restituita (\autoref{tab:dm-xai-explanators}).
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}l l l@{}}
+\toprule
+\textbf{Sigla} & \textbf{Explanator} & \textbf{Rappresentazione} \\
+\midrule
+\texttt{DT} & Decision Tree & Albero di decisione \\
+\texttt{DR} & Decision Rules & Regole decisionali \\
+\texttt{FI} & Features Importance & Importanza delle feature \\
+\texttt{SM} & Saliency Maps & Mappe di salienza \\
+\texttt{SA} & Sensitivity Analysis & Analisi di sensibilit\`a \\
+\texttt{PDP} & Partial Dependence Plot & Grafico di dipendenza parziale \\
+\texttt{PS} & Prototype Selection & Selezione di prototipi \\
+\bottomrule
+\end{tabular}
+\caption{Principali tipologie di \textit{explanator} impiegate nei metodi di spiegazione~\cite{guidotti2018survey}.}
+\label{tab:dm-xai-explanators}
+\end{table}
+
+Quando si dispone soltanto degli input e degli output di una black box, la strategia di \textbf{Reverse Engineering} consiste nello scegliere un predittore comprensibile e interrogare (\textit{querying / auditing}) la black box con istanze generate tramite perturbazioni controllate. A seconda che l'algoritmo di apprendimento interpretabile dipenda o meno dalla struttura interna del modello opaco, si distinguono metodi \textbf{Model-Agnostic} (indipendenti dal modello) e \textbf{Model-Specific} (vincolati alla specifica architettura da spiegare), come schematizzato in \autoref{fig:dm-xai-reverse-eng}.
+
+\begin{figure}[H]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={draw=navy, fill=codebackground, rounded corners=3pt, line width=0.85pt, align=center, font=\scriptsize, inner sep=4pt, minimum width=1.85cm, minimum height=0.85cm},
+    bb/.style={draw=crimson, fill=crimson!8, rounded corners=3pt, line width=0.85pt, align=center, font=\scriptsize\bfseries, inner sep=4pt, minimum width=1.7cm, minimum height=0.85cm},
+    ok/.style={draw=darkgreen, fill=darkgreen!10, rounded corners=3pt, line width=0.85pt, align=center, font=\scriptsize\bfseries, inner sep=4pt, minimum width=1.9cm, minimum height=0.85cm},
+    arr/.style={->, >=stealth, line width=0.9pt, color=navy}
+]
+    % Riga superiore: Model-Agnostic
+    \node[font=\footnotesize\bfseries, color=darkgreen!80!black, anchor=west] at (-1.0, 1.55) {Model-Agnostic (indipendente):};
+    \node[box] (a1) at (0, 0.7) {Test\\Instances};
+    \node[box, right=0.4cm of a1] (a2) {Random\\Perturbation};
+    \node[bb, right=0.4cm of a2] (a3) {Black Box\\(Oracle)};
+    \node[ok, right=0.6cm of a3] (a4) {Interpretable\\Learner};
+    \node[ok, right=0.4cm of a4] (a5) {Interpretable\\Predictor};
+    \draw[arr] (a1) -- (a2);
+    \draw[arr] (a2) -- (a3);
+    \draw[arr] (a3) -- node[above, font=\tiny] {Pred.} (a4);
+    \draw[arr, color=darkgreen] (a4) -- (a5);
+
+    % Riga inferiore: Model-Specific
+    \node[font=\footnotesize\bfseries, color=crimson, anchor=west] at (-1.0, -0.55) {Model-Specific (dipendente):};
+    \node[box] (b1) at (0, -1.4) {Test\\Instances};
+    \node[box, right=0.4cm of b1] (b2) {Random\\Perturbation};
+    \node[bb, right=0.4cm of b2] (b3) {Black Box\\(Oracle)};
+    \node[ok, right=0.6cm of b3, draw=crimson, fill=crimson!8] (b4) {Interpretable\\Learner};
+    \node[ok, right=0.4cm of b4] (b5) {Interpretable\\Predictor};
+    \draw[arr] (b1) -- (b2);
+    \draw[arr] (b2) -- (b3);
+    \draw[arr, color=crimson] (b3) -- node[above, font=\tiny] {Pred.} (b4);
+    \draw[arr, color=darkgreen] (b4) -- (b5);
+    \draw[dashed, crimson, line width=1pt, rounded corners=5pt]
+        ($(b3.north west)+(-0.15,0.18)$) rectangle ($(b4.south east)+(0.15,-0.18)$);
+\end{tikzpicture}%
+}
+\caption{Flusso del \textit{Reverse Engineering} nei casi \textit{Model-Agnostic} (in alto) e \textit{Model-Specific} (in basso, dove il riquadro tratteggiato evidenzia la dipendenza interna tra black box e learner interpretabile).}
+\label{fig:dm-xai-reverse-eng}
+\end{figure}
+
+% =========================================================================
+% SEZIONE 3: SPIEGABILITA GLOBALE E TREPAN
+% =========================================================================
+\FloatBarrier
+\section{Spiegazione Globale e Algoritmo TREPAN}
+\label{sec:dm-xai-global-trepan}
+
+\subsection{Panoramica dei Metodi Globali e Metodi Trasparenti}
+\label{subsec:dm-xai-global-methods}
+
+I metodi classici per il \textit{Model Explanation Problem}~\cite{guidotti2018survey} operano prevalentemente su dati tabulari (\texttt{TAB}) e impiegano alberi o regole come \textit{explanator}: alberi estratti da reti neurali (\textit{Trepan}, \textit{DecText}, \textit{GPDT} e il metodo di Krishnan et al.), alberi estratti da ensemble arborei (\textit{Tree Metrics}, \textit{CCM}, \textit{STA}, \textit{CDT}, \textit{TSP} e i lavori di Gibbons et al. e Hara et al.) e regole decisionali estratte da reti neurali (\textit{Conj Rules}, \textit{G-REX}, \textit{REFNE}, \textit{RxREN}).
+
+Nei \textbf{metodi trasparenti}, invece, la spiegazione nasce insieme al modello stesso (ad esempio regole da alberi di decisione o importanza delle feature da regressori). In una valutazione creditizia, una \textbf{regola fattuale} pu\`o assumere la forma
+\[
+    r = \{\text{age} \le 25,\; \text{job} = \text{clerk},\; \text{income} \le 900\} \longrightarrow \text{deny},
+\]
+accompagnata da \textbf{regole controfattuali} alternative quali $\{\text{income} > 900\} \longrightarrow \text{grant}$ oppure $\{17 \le \text{age} < 25,\; \text{job} = \text{other}\} \longrightarrow \text{grant}$. Le regole possono inoltre essere corredate da metriche di qualit\`a, come \texttt{IF Sex = female AND Class = first THEN Survived = true} con \textbf{precision} $97\%$ e \textbf{coverage} $15\%$, indicando rispettivamente correttezza e frazione di istanze coperte.
+
+\FloatBarrier
+\subsection{L'Algoritmo TREPAN e le Regole \texorpdfstring{$m$-of-$n$}{m-of-n}}
+\label{subsec:dm-xai-trepan}
+
+\textbf{TREPAN}, proposto da Craven e Shavlik~\cite{craven1996}, affronta il problema globale su dati tabulari (\texttt{DT}, \texttt{NN}, \texttt{TAB}) approssimando una rete neurale (o altra black box $b$) con un albero di decisione. La peculiarit\`a \`e duplice: utilizza test booleani \textbf{m-of-n} (veri quando almeno $m$ delle $n$ condizioni individuali risultano soddisfatte) e apprende sulle etichette restituite dalla black box $b$, non necessariamente sulle etichette originarie dei dati.
+
+L'algoritmo inizializza la radice $T$ e una coda $Q = \langle T, X, \{\} \rangle$ contenente nodo, istanze associate e vincoli di percorso. Finch\'e $Q \neq \varnothing$ e $\mathrm{size}(T) < \mathrm{limit}$, estrae un elemento $(N, X_N, C_N)$, genera istanze casuali coerenti con i vincoli $Z_N = \mathrm{random}(X_N, C_N)$ e interroga la black box (\textbf{black-box auditing}) ottenendo $y = b(X_N)$ e $y_Z = b(Z_N)$. Se tutte le etichette in $y \cup y_Z$ appartengono alla stessa classe, il nodo resta foglia; altrimenti cerca il miglior split $S = \mathrm{best\_split}(X_N \cup Z_N, y \cup y_Z)$, ne costruisce la migliore variante $S' = \mathrm{best\_m\text{-}of\text{-}n\_split}(S)$, aggiorna il nodo $N$ e per ogni condizione $c$ di $S'$ inserisce in coda il figlio con vincoli aggiornati $C_C = C_N \cup \{c\}$ e relative istanze filtrate.
+
+La \autoref{fig:dm-xai-trepan-tree} illustra un albero prodotto da TREPAN per distinguere le classi \texttt{benign} e \texttt{malignant}, riportando in ogni nodo le probabilit\`a stimate e la quota percentuale di istanze (arrotondata).
+
+\begin{figure}[H]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    bnode/.style={draw=darkgreen, fill=darkgreen!10, rounded corners=3pt, line width=0.85pt, align=center, font=\scriptsize, inner sep=3.5pt},
+    mnode/.style={draw=crimson, fill=crimson!10, rounded corners=3pt, line width=0.85pt, align=center, font=\scriptsize, inner sep=3.5pt},
+    arr/.style={->, >=stealth, line width=0.8pt, color=navy}
+]
+    \node[bnode] (n1) at (0, 3.6) {\textbf{[1] Benign} $(0.65, 0.35)$ -- 100\%\\\texttt{UniformityCellSize < 2.5}};
+
+    \node[bnode] (n2) at (-3.7, 2.0) {\textbf{[2] Benign} $(0.97, 0.03)$ -- 60\%\\\texttt{BareNuclei < 4.5}};
+    \node[mnode] (n3) at (3.2, 2.0)  {\textbf{[3] Malignant} $(0.16, 0.84)$ -- 40\%\\\texttt{UniformityCellShape < 2.5}};
+
+    \node[bnode] (n4) at (-5.3, 0.4) {\textbf{[4] Benign}\\$(1.00, 0.00)$ -- 58\%};
+    \node[mnode] (n5) at (-2.1, 0.4) {\textbf{[5] Malignant}\\$(0.33, 0.67)$ -- 2\%};
+
+    \node[bnode] (n6) at (1.1, 0.4)  {\textbf{[6] Benign}\\$(0.80, 0.20)$ -- 3\%};
+    \node[mnode] (n7) at (4.8, 0.4)  {\textbf{[7] Malignant} $(0.11, 0.89)$ -- 37\%\\\texttt{UniformityCellSize < 4.5}};
+
+    \node[mnode] (n14) at (3.0, -1.2) {\textbf{[14] Malignant} $(0.31, 0.69)$ -- 9\%\\\texttt{BareNuclei < 2.5}};
+    \node[mnode] (n15) at (6.7, -1.2) {\textbf{[15] Malignant}\\$(0.04, 0.96)$ -- 27\%};
+
+    \node[bnode] (n28) at (1.4, -2.75) {\textbf{[28] Benign}\\$(0.80, 0.20)$ -- 2\%};
+    \node[mnode] (n29) at (4.5, -2.75) {\textbf{[29] Malignant}\\$(0.17, 0.83)$ -- 7\%};
+
+    \draw[arr] (n1) -- node[above left, font=\tiny] {Yes} (n2);
+    \draw[arr] (n1) -- node[above right, font=\tiny] {No} (n3);
+    \draw[arr] (n2) -- node[left, font=\tiny] {Yes} (n4);
+    \draw[arr] (n2) -- node[right, font=\tiny] {No} (n5);
+    \draw[arr] (n3) -- node[left, font=\tiny] {Yes} (n6);
+    \draw[arr] (n3) -- node[right, font=\tiny] {No} (n7);
+    \draw[arr] (n7) -- node[left, font=\tiny] {Yes} (n14);
+    \draw[arr] (n7) -- node[right, font=\tiny] {No} (n15);
+    \draw[arr] (n14) -- node[left, font=\tiny] {Yes} (n28);
+    \draw[arr] (n14) -- node[right, font=\tiny] {No} (n29);
+\end{tikzpicture}%
+}
+\caption{Albero di decisione generato da TREPAN per la classificazione \textit{benign} vs \textit{malignant} con probabilit\`a e copertura percentuale in ciascun nodo.}
+\label{fig:dm-xai-trepan-tree}
+\end{figure}
+
+% =========================================================================
+% SEZIONE 4: SPIEGABILITA LOCALE E SHAP
+% =========================================================================
+\FloatBarrier
+\section{Spiegazione Locale e SHAP}
+\label{sec:dm-xai-local-shap}
+
+\subsection{Panoramica dei Metodi Locali}
+\label{subsec:dm-xai-local-methods}
+
+Nell'\textit{Outcome Explanation Problem} prevalgono approcci basati su \textbf{saliency map} (\texttt{SM}) e \textbf{importanza delle feature} (\texttt{FI})~\cite{guidotti2018survey}: per reti neurali profonde su immagini (\texttt{DNN}, \texttt{IMG}) figurano \textit{CAM}, \textit{Grad-CAM}, \textit{PWD}, \textit{DTD}, \textit{CP}, \textit{VBP} e la perturbazione significativa di Fong e Vedaldi~\cite{fong2017} (accanto a metodi per testo \texttt{TXT} come Lei et al.); sul versante \texttt{FI} si collocano \textit{DeepLIFT} (per \texttt{DNN} su qualsiasi tipo di dato, \texttt{ANY}), \textit{ExplainD} (per \texttt{SVM} tabulari) e approcci model-agnostic (\texttt{AGN}) come quello di \v{S}trumbelj et al. Nel seguito approfondiamo SHAP, LIME, LORE, ABELE e LASTS.
+
+\FloatBarrier
+\subsection{SHAP: Teoria dei Giochi, Coalizioni e Valori di Shapley}
+\label{subsec:dm-xai-shap-theory}
+
+\textbf{SHAP} (\textit{SHapley Additive exPlanations}) \`e un metodo additivo di attribuzione dell'importanza delle feature fondato sui \textbf{valori di Shapley} della teoria dei giochi. Una singola previsione viene interpretata come un gioco: il \textbf{gioco} consiste nel predire il valore di una specifica istanza; i \textbf{giocatori} sono i valori delle feature di quell'istanza; il \textbf{guadagno} da ripartire \`e la differenza tra la previsione effettiva e la previsione media su tutte le istanze.
+
+Consideriamo un modello che stima il prezzo degli appartamenti, con previsione media pari a $310\,000$ euro. Per un appartamento di $50\,\text{m}^2$, al secondo piano, con un parco vicino e divieto di tenere gatti, il modello prevede $300\,000$ euro: lo scostamento da spiegare \`e quindi $-10\,000$ euro. Mentre in un modello lineare il contributo di ogni attributo si legge subito come prodotto $w_j x_j$, in un modello non lineare occorre un metodo generale. La \autoref{tab:dm-xai-shap-apt} mostra una possibile scomposizione additiva: $310\,000 + 30\,000 + 10\,000 + 0 - 50\,000 = 300\,000$ euro.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}l l r@{}}
+\toprule
+\textbf{Feature} & \textbf{Valore considerato} & \textbf{Contributo (euro)} \\
+\midrule
+Park nearby & Presenza del parco & $+30\,000$ \\
+Area & $50\,\text{m}^2$ & $+10\,000$ \\
+Floor & Secondo piano & $0$ \\
+Cat banned & Divieto di tenere gatti & $-50\,000$ \\
+\midrule
+\textbf{Totale} & & $\mathbf{-10\,000}$ \\
+\bottomrule
+\end{tabular}
+\caption{Esempio illustrativo di ripartizione additiva dei contributi per la previsione del prezzo di un appartamento ($300\,000$ euro contro una media di $310\,000$ euro).}
+\label{tab:dm-xai-shap-apt}
+\end{table}
+
+Il valore di Shapley di una feature \`e il suo \textbf{contributo marginale medio} valutato su tutte le possibili \textbf{coalizioni} formate dalle altre feature:
+\begin{align*}
+    \text{Contributo marginale} &= \text{Predizione con la feature} \\
+    &\quad - \text{Predizione senza la feature}.
+\end{align*}
+Per stimare ad esempio il contributo di \texttt{cat-banned} data la coalizione \{\texttt{park-nearby}, \texttt{area-50}\} (con il piano campionato casualmente come primo piano per fornire un valore completo al modello), se con gatti ammessi la stima \`e $320\,000$ euro e con gatti vietati scende a $310\,000$ euro, il contributo marginale di quella singola coalizione \`e $310\,000 - 320\,000 = -10\,000$ euro. Per ottenere il valore di Shapley finale occorre ripetere il confronto su tutte le $2^3 = 8$ coalizioni possibili delle tre feature restanti (vuota; tre singole; tre coppie; la tripla completa), sostituendo le feature assenti con valori estratti casualmente dal dataset, e calcolare la media dei contributi marginali.
+
+\FloatBarrier
+\subsection{Visualizzazioni SHAP: Singola Previsione e Analisi Multi-Istanza}
+\label{subsec:dm-xai-shap-plots}
+
+Affiancando al flusso predittivo (\textit{Data $\to$ Model $\to$ Prediction}) quello di spiegazione (\textit{Data + Model $\to$ SHAP $\to$ Explanation}), i valori SHAP alimentano due visualizzazioni molto diffuse:
+\begin{itemize}
+    \item \textbf{Spiegazione locale di una singola previsione}: mostra come le feature spingano il modello dal \textit{base value} (es. $22.34$) al \textit{model output} finale (es. $24.41$, variazione complessiva $+2.07$). I contributi positivi (es. in rosso: \texttt{PTRATIO = 15.3}, \texttt{LSTAT = 4.98}) si sommano ai contributi negativi (es. in blu: \texttt{RM = 6.575}, \texttt{NOX = 0.538}, \texttt{AGE = 65.2}, \texttt{RAD = 1}).
+    \item \textbf{Distribuzione multi-istanza (\textit{summary plot})}: dispone verticalmente le feature ordinate per impatto (\texttt{LSTAT}, \texttt{RM}, \texttt{CRIM}, \texttt{NOX}, \texttt{DIS}, \texttt{PTRATIO}, \texttt{B}, \texttt{TAX}, \texttt{AGE}, \texttt{INDUS}, \texttt{RAD}, \texttt{ZN}, \texttt{CHAS}) e riporta sull'asse orizzontale il valore SHAP di ogni istanza, colorando ogni punto dal blu (valore basso della feature) al rosso (valore alto). Cos\`i si osserva subito che valori alti di \texttt{LSTAT} abbassano fortemente la previsione mentre valori alti di \texttt{RM} tendono ad alzarla, con le feature finali concentrate vicino allo zero.
+\end{itemize}
+
+Dal punto di vista implementativo, il calcolo esatto dei valori di Shapley richiede il confronto su tutte le coalizioni possibili e diventa rapidamente oneroso al crescere del numero di feature. Per questo le librerie pratiche distinguono stimatori \textit{model-specific} --- come \textit{LinearSHAP}, \textit{TreeSHAP} e \textit{DeepSHAP}, che sfruttano la struttura interna del modello --- dall'approccio \textit{model-agnostic} \textit{KernelSHAP}. Un esempio completo in Python con \textit{TreeSHAP} sul dataset tabellare \textit{Adult Income} (tramite la libreria \texttt{XAI-Lib}) \`e disponibile nell'Appendice~\ref{app:dm-python-labs} (\autoref{sec:dm-lab-xai-shap}).
+
+% =========================================================================
+% SEZIONE 5: LIME
+% =========================================================================
+\FloatBarrier
+\section{Approssimazione Locale e LIME}
+\label{sec:dm-xai-lime}
+
+\subsection{Approssimazione Locale della Frontiera Decisionale e Algoritmo LIME}
+\label{subsec:dm-xai-lime-algo}
+
+Anche quando la frontiera decisionale globale di una black box \`e altamente non lineare e complessa, nell'intorno di una singola istanza essa pu\`o spesso essere approssimata con un modello semplice e localmente fedele (\autoref{fig:dm-xai-local-boundary}). Su questa intuizione poggia \textbf{LIME} (\textit{Local Interpretable Model-agnostic Explanations}), proposto da Ribeiro, Singh e Guestrin~\cite{ribeiro2016}.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.72\columnwidth}{!}{%
+\begin{tikzpicture}[scale=0.95]
+    % Sfondo a due regioni non lineari
+    \fill[blue!10] (0,0) rectangle (6.2,4.4);
+    \fill[crimson!15] (0,2.7) .. controls (1.4,3.4) and (2.2,1.6) .. (3.2,2.1)
+        .. controls (4.2,2.6) and (4.7,1.2) .. (6.2,1.7) -- (6.2,4.4) -- (0,4.4) -- cycle;
+    \draw[gray!60, line width=0.8pt] (0,2.7) .. controls (1.4,3.4) and (2.2,1.6) .. (3.2,2.1)
+        .. controls (4.2,2.6) and (4.7,1.2) .. (6.2,1.7);
+
+    % Istanza da spiegare (+)
+    \node[font=\Large\bfseries, color=crimson] at (2.8,2.4) {$+$};
+    \draw[dashed, black, line width=1.1pt] (1.1,1.35) -- (4.7,3.35) node[above left, font=\scriptsize\bfseries] {Frontiera locale};
+
+    % Altre istanze (grandi vicino, piccole lontano)
+    \node[font=\small\bfseries, color=crimson] at (2.25,2.75) {$+$};
+    \node[font=\small\bfseries, color=crimson] at (3.25,3.0) {$+$};
+    \node[font=\scriptsize, color=crimson] at (1.0,3.6) {$+$};
+    \node[font=\scriptsize, color=crimson] at (4.9,3.5) {$+$};
+    \node[font=\scriptsize, color=crimson] at (5.4,2.5) {$+$};
+
+    \fill[navy] (3.0,1.75) circle (2.8pt);
+    \fill[navy] (2.45,1.65) circle (2.8pt);
+    \fill[navy] (3.55,1.95) circle (2.4pt);
+    \fill[navy] (1.1,1.0) circle (1.7pt);
+    \fill[navy] (4.8,0.8) circle (1.7pt);
+    \fill[navy] (1.8,0.5) circle (1.7pt);
+    \fill[navy] (5.5,0.6) circle (1.7pt);
+\end{tikzpicture}%
+}
+\caption{Principio dell'approssimazione locale: in prossimit\`a dell'istanza da spiegare ($+$ grande), una frontiera globale complessa viene approssimata da una separazione lineare locale.}
+\label{fig:dm-xai-local-boundary}
+\end{figure}
+
+Data un'istanza $x$ e inizializzato un insieme vuoto $Z = \varnothing$, LIME converte $x$ in una rappresentazione interpretabile $x' = \mathrm{real2interpretable}(x)$ e genera $N$ campioni perturbati $z_i = \mathrm{sample\_around}(x')$. Ciascuna perturbazione viene riportata nel dominio reale tramite $\mathrm{interpretable2real}$, valutata dalla black box $b$ e pesata in base alla distanza $d(x, z)$ dall'istanza originale, inserendo in $Z$ la tripla $\langle z_i, b(z_i), d(x, z) \rangle$. Infine si risolve un modello lineare sparso $w = \mathrm{solve\_Lasso}(Z, k)$, i cui pesi $w$ costituiscono la spiegazione locale.
+
+\FloatBarrier
+\subsection{Applicazioni su Dati Tabulari, Immagini e Limite dei Superpixel}
+\label{subsec:dm-xai-lime-apps}
+
+Sui \textbf{dati tabulari}, la rappresentazione interpretabile coincide spesso con l'istanza stessa ($x = x'$): ad esempio, partendo da $x = \{\text{age}=24, \text{sex}=\text{male}, \text{income}=1000\}$, una perturbazione pu\`o produrre $z = \{\text{age}=30, \text{sex}=\text{male}, \text{income}=800\}$ variando direttamente gli attributi nel loro dominio. Per un classificatore binario (classi \texttt{0} e \texttt{1}), la spiegazione risultante evidenzia i contributi direzionali delle feature principali (ad esempio \texttt{duration\_in\_month} $0.11$, \texttt{personal\_status\_sex} $0.07$ e \texttt{credit\_history = critical} $0.06$ verso la classe \texttt{0}; \texttt{account\_check\_status} $0.09$ e \texttt{installment\_as\_income} $0.07$ verso la classe \texttt{1}).
+
+Sulle \textbf{immagini}, $x'$ \`e invece un vettore binario che indica presenza o assenza di \textbf{superpixel} (regioni visive raggruppate). LIME perturba casualmente la presenza dei superpixel, interroga la black box e stima con regressione lineare locale quali regioni sostengono la classe predetta (ad esempio evidenziando in verde un gatto e in rosso porzioni del cane). Il principale \textbf{limite} di LIME sulle immagini consiste proprio nel fatto che non genera nuove informazioni visive: si limita a sopprimere porzioni gi\`a esistenti dell'immagine.
+
+Nell'applicazione su dati tabellari, la fedelt\`a e la leggibilit\`a della spiegazione dipendono fortemente dalle scelte operative relative alla selezione delle feature (come la strategia \texttt{lasso\_path}), all'eventuale discretizzazione degli attributi continui e all'ampiezza del kernel di pesatura; i dettagli implementativi in Python sul dataset \textit{Adult Income} sono raccolti in \autoref{sec:dm-lab-xai-lime}.
+
+% =========================================================================
+% SEZIONE 6: LORE
+% =========================================================================
+\FloatBarrier
+\section{LORE: Spiegazioni Locali Basate su Regole e Controfattuali}
+\label{sec:dm-xai-lore}
+
+\subsection{Generazione Genetica dell'Intorno e Albero Locale}
+\label{subsec:dm-xai-lore-algo}
+
+\textbf{LORE} (\textit{Local Rule-Based Explanations}), introdotto da Guidotti et al.~\cite{guidotti2018lore}, \`e un metodo locale, model-agnostic e basato su regole (\texttt{DR}, \texttt{AGN}, \texttt{TAB}). Per spiegare un'istanza $x$, costruisce un intorno bilanciato $Z = Z_= \cup Z_{\neq}$ generando $N/2$ istanze con la stessa predizione di $x$ e $N/2$ con predizione opposta:
+\begin{align*}
+    Z_= &= \mathrm{geneticNeighborhood}(x, \mathrm{fitness}_=, N/2), \\
+    Z_{\neq} &= \mathrm{geneticNeighborhood}(x, \mathrm{fitness}_{\neq}, N/2).
+\end{align*}
+Le istanze vengono etichettate dalla black box tramite $b(Z)$ e usate per addestrare un albero di decisione locale $c = \mathrm{buildTree}(Z, b(Z))$. Da $c$ si estraggono la \textbf{regola fattuale} $r = (p \to y) = \mathrm{extractRule}(c, x)$ e l'insieme delle \textbf{regole controfattuali} $\phi = \mathrm{extractCounterfactual}(c, r, x)$, restituendo la spiegazione $e = \langle r, \phi \rangle$.
+
+\FloatBarrier
+\subsection{Esempio sulle Richieste di Finanziamento e Intorno Locale}
+\label{subsec:dm-xai-lore-example}
+
+La \autoref{fig:dm-xai-lore-tree} mostra l'albero locale prodotto su una richiesta di finanziamento. Il percorso fattuale (in verde) estrae la regola
+\[
+    r = \{\text{age} \le 25,\; \text{job} = \text{clerk},\; \text{income} \le 900\} \longrightarrow \text{deny},
+\]
+mentre i percorsi controfattuali (in viola) individuano le condizioni alternative per l'approvazione:
+\begin{align*}
+    \Phi = \bigl\{ &(\{\text{income} > 900\} \to \text{grant}), \\
+                   &(\{17 \le \text{age} < 25,\; \text{job} = \text{other}\} \to \text{grant}) \bigr\}
+\end{align*}
+(si osservi che il test esplicito sul ramo dell'albero per \texttt{other} \`e \texttt{age <= 17}, con approvazione sul ramo falso). Geometricamente, nello spazio delle feature $(X_0, X_1)$ il campionamento genetico concentra le istanze sintetiche attorno al punto da spiegare, esplorando le regioni di entrambe le classi per delineare con precisione i confini locali.
+
+\begin{figure}[H]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    qnode/.style={draw=navy, fill=codebackground, rounded corners=3pt, line width=0.85pt, align=center, font=\scriptsize\bfseries, minimum width=1.9cm, minimum height=0.68cm},
+    fnode/.style={draw=darkgreen, fill=darkgreen!12, rounded corners=3pt, line width=1.1pt, align=center, font=\scriptsize\bfseries, minimum width=1.85cm, minimum height=0.68cm},
+    cfnode/.style={draw=violet, fill=violet!12, rounded corners=3pt, line width=1.1pt, align=center, font=\scriptsize\bfseries, minimum width=1.45cm, minimum height=0.62cm},
+    lnode/.style={draw=navy, fill=codebackground, rounded corners=3pt, line width=0.8pt, align=center, font=\scriptsize, minimum width=1.45cm, minimum height=0.62cm},
+    arr/.style={->, >=stealth, line width=0.85pt, color=navy}
+]
+    \node[fnode] (r)  at (0, 3.0) {\texttt{age <= 25}};
+    \node[fnode] (j1) at (-3.2, 1.7) {\texttt{job}};
+    \node[qnode] (i2) at (3.2, 1.7)  {\texttt{income <= 1500}};
+
+    \node[fnode] (i1) at (-4.8, 0.35) {\texttt{income <= 900}};
+    \node[qnode] (a2) at (-1.6, 0.35) {\texttt{age <= 17}};
+    \node[qnode] (j2) at (2.0, 0.35)  {\texttt{job}};
+    \node[lnode] (g4) at (4.6, 0.35)  {\texttt{grant}};
+
+    \node[fnode, minimum width=1.35cm] (d1) at (-5.8, -1.0) {\texttt{deny}};
+    \node[cfnode] (g1) at (-3.9, -1.0) {\texttt{grant}};
+    \node[lnode]  (d2) at (-2.4, -1.0) {\texttt{deny}};
+    \node[cfnode] (g2) at (-0.7, -1.0) {\texttt{grant}};
+    \node[lnode]  (d3) at (1.1, -1.0)  {\texttt{deny}};
+    \node[lnode]  (g3) at (2.9, -1.0)  {\texttt{grant}};
+
+    \draw[arr, color=darkgreen, line width=1.2pt] (r) -- node[above left, font=\tiny] {True} (j1);
+    \draw[arr] (r) -- node[above right, font=\tiny] {False} (i2);
+
+    \draw[arr, color=darkgreen, line width=1.2pt] (j1) -- node[left, font=\tiny] {clerk} (i1);
+    \draw[arr, color=violet, line width=1.1pt]    (j1) -- node[right, font=\tiny] {other} (a2);
+    \draw[arr] (i2) -- node[left, font=\tiny] {True} (j2);
+    \draw[arr] (i2) -- node[right, font=\tiny] {False} (g4);
+
+    \draw[arr, color=darkgreen, line width=1.2pt] (i1) -- node[left, font=\tiny] {True} (d1);
+    \draw[arr, color=violet, line width=1.1pt]    (i1) -- node[right, font=\tiny] {False} (g1);
+    \draw[arr] (a2) -- node[left, font=\tiny] {True} (d2);
+    \draw[arr, color=violet, line width=1.1pt]    (a2) -- node[right, font=\tiny] {False} (g2);
+    \draw[arr] (j2) -- node[left, font=\tiny] {clerk} (d3);
+    \draw[arr] (j2) -- node[right, font=\tiny] {other} (g3);
+\end{tikzpicture}%
+}
+\caption{Albero di decisione locale prodotto da LORE sul problema di concessione del credito: in verde il percorso fattuale (\texttt{deny}), in viola i percorsi controfattuali (\texttt{grant}).}
+\label{fig:dm-xai-lore-tree}
+\end{figure}
+
+Un'implementazione completa di LORE in Python tramite la libreria \texttt{LORE\_sa} sul dataset \textit{Adult Income} --- sia attraverso l'interfaccia ad alto livello sia mediante la scomposizione modulare in codifica, generazione dell'intorno, surrogato locale ed estrazione delle regole --- \`e riportata in \autoref{sec:dm-lab-xai-lore}.
+
+% =========================================================================
+% SEZIONE 7: ABELE (IMMAGINI)
+% =========================================================================
+\FloatBarrier
+\section{Spiegazione di Classificatori di Immagini: ABELE}
+\label{sec:dm-xai-abele}
+
+\subsection{Adversarial Autoencoder e Regole nello Spazio Latente}
+\label{subsec:dm-xai-abele-aae}
+
+Per superare il limite di LIME sulle immagini, \textbf{ABELE} (\textit{Adversarial Black Box Explainer generating Latent Exemplars}) sfrutta un \textbf{Adversarial Autoencoder (AAE)} per generare realmente nuove immagini sintetiche nello spazio latente e restituire \textbf{exemplars} (stessa classe dell'immagine spiegata) e \textbf{counter-exemplars} (classi diverse). Nell'architettura AAE un \textit{encoder} mappa l'immagine $x$ in un vettore latente $z$ (ad esempio per una cifra \texttt{0}, $z = \langle 0.1, 0.2, 0.2, 0.5 \rangle$), un \textit{decoder} ricostruisce l'immagine $\tilde{x}$ e un discriminatore confronta $z$ con una distribuzione di riferimento $h$ (esiti \texttt{true}/\texttt{false}).
+
+Nel modulo locale basato su regole (\texttt{llore}), un generatore \texttt{neighgen} campiona attorno a $z$ una matrice di vettori latenti $H$ (es. quattro righe: $\langle 0.1,0.2,0.2,0.5\rangle$, $\langle 0.2,0.1,0.3,0.6\rangle$, $\langle 0.2,0.2,0.3,0.5\rangle$, $\langle 0.1,0.3,0.1,0.4\rangle$), che vengono decodificati in immagini $\tilde{H}$ (cifre $0, 4, 0, 0$) ed etichettati dalla black box ottenendo $Y = (0, 4, 0, 0)^\top$. Un albero locale appreso su $(H, Y)$ produce regole nello spazio latente: ad esempio la regola fattuale $z_1 > 0.1 \land z_3 \le 0.5 \Rightarrow \text{classe } 0$ e le regole controfattuali $z_1 \le 0.1 \Rightarrow \text{classe } 4$ e $z_3 > 0.5 \Rightarrow \text{classe } 8$.
+
+\FloatBarrier
+\subsection{Saliency Map, Exemplars e Counter-Exemplars}
+\label{subsec:dm-xai-abele-saliency}
+
+A partire dagli exemplars $\tilde{H}$, ABELE costruisce una \textbf{saliency map} $s$ calcolando in ogni posizione pixel $p$ la mediana delle differenze pixel-per-pixel tra l'immagine originale $x$ e gli exemplars: le regioni con variazioni coerenti (\textit{variable areas}, in rosso e blu lungo i contorni della cifra) mettono in evidenza i tratti che guidano o alterano la classificazione $b(x)$, mentre le regioni uniformi (\textit{no change areas}, in giallo) restano invarianti.
+
+Nei confronti qualitativi su \textbf{MNIST} (cifre \texttt{9}, \texttt{0}, \texttt{4}) e \textbf{Fashion} (\texttt{trouser}, \texttt{coat}, \texttt{boot}) rispetto a LIME e ad altri metodi (\texttt{sal}, \texttt{grad}, \texttt{intg}, \texttt{elrp}), ABELE evidenzia chiaramente i contorni significativi anzich\'e blocchi estesi di superpixel. Inoltre affianca spiegazioni visive concrete tramite exemplars e counter-exemplars (\autoref{tab:dm-xai-abele-ex}).
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}l l l l@{}}
+\toprule
+\textbf{Dataset} & \textbf{Classe orig.} & \textbf{Exemplars} & \textbf{Counter-exemplars} \\
+\midrule
+MNIST & \texttt{9} & \texttt{9, 9, 9} & \texttt{4, 7} \\
+MNIST & \texttt{0} & \texttt{0, 0, 0} & \texttt{4, 4} \\
+MNIST & \texttt{4} & \texttt{4, 4, 4} & \texttt{9, 8} \\
+\midrule
+Fashion & \texttt{trouser} & \texttt{trouser, trouser, trouser} & \texttt{t-shirt, coat} \\
+Fashion & \texttt{coat} & \texttt{coat, coat, coat} & \texttt{pullover, shirt} \\
+Fashion & \texttt{boot} & \texttt{boot, boot, boot} & \texttt{sneaker, sandal} \\
+\bottomrule
+\end{tabular}
+\caption{Esempi di \textit{exemplars} e \textit{counter-exemplars} prodotti da ABELE su MNIST e Fashion.}
+\label{tab:dm-xai-abele-ex}
+\end{table}
+
+% =========================================================================
+% SEZIONE 8: LASTS (SERIE TEMPORALI)
+% =========================================================================
+\FloatBarrier
+\section{Spiegazione di Classificatori di Serie Temporali: LASTS}
+\label{sec:dm-xai-lasts}
+
+\subsection{Autoencoder Convoluzionale e Architettura di LASTS}
+\label{subsec:dm-xai-lasts-arch}
+
+Anche per le serie temporali un \textbf{autoencoder convoluzionale} comprime una serie di input $x$ di lunghezza $m$ (attraverso $g$ strati convoluzionali che espandono le mappe intermedie $V$ da $2, 4$ fino a $2^g$, seguiti da uno strato di aggregazione $d=1$, \textit{flattening} e \textit{dense layer}) in un vettore latente $z$ di dimensione ridotta $k$, poi ricostruito dal decoder.
+
+\textbf{LASTS} (\textit{Local Agnostic Subsequence-based Time Series explainer}) combina lo spazio latente con le \textbf{shapelet} per fornire spiegazioni locali e model-agnostic complete: exemplars, counter-exemplars, regola fattuale e regole controfattuali sulle sottosequenze (\autoref{fig:dm-xai-lasts-pipeline}).
+
+\begin{figure}[H]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={draw=navy, fill=codebackground, rounded corners=3pt, line width=0.85pt, align=center, font=\scriptsize, inner sep=4pt, minimum height=0.85cm},
+    ok/.style={draw=darkgreen, fill=darkgreen!10, rounded corners=3pt, line width=0.85pt, align=center, font=\scriptsize\bfseries, inner sep=4pt, minimum height=0.85cm},
+    bb/.style={draw=crimson, fill=crimson!10, rounded corners=3pt, line width=0.85pt, align=center, font=\scriptsize\bfseries, inner sep=4pt, minimum height=0.85cm},
+    arr/.style={->, >=stealth, line width=0.85pt, color=navy}
+]
+    \node[box] (in)   at (0, 0) {$(x, A)$};
+    \node[box] (enc)  at (1.55, 0) {Encoder\\$\zeta$};
+    \node[box] (ng)   at (3.35, 0) {\texttt{neighgen}\\$\to Z$};
+    \node[box] (dec)  at (5.2, 0) {Decoder\\$\eta \to \tilde{Z}$};
+    \node[bb]  (blk)  at (7.05, 0) {Black Box\\$Y = b(\tilde{Z})$};
+
+    \node[ok]  (ldt)  at (3.35, -1.55) {\texttt{ldt}\\$(r, \Phi)$};
+    \node[box] (ece)  at (5.6, -1.55) {\texttt{explCexpl}\\$\tilde{Z}^*_=\!,\, \tilde{Z}^*_{\neq}$};
+    \node[box] (shp)  at (7.75, -1.55) {Shapelet $S$\\$\varsigma \to \Xi$};
+    \node[ok]  (sdt)  at (9.9, -1.55) {\texttt{sdt}\\$(r_s, \Phi_s)$};
+
+    \draw[arr] (in) -- (enc);
+    \draw[arr] (enc) -- node[above, font=\tiny] {$z,\Omega$} (ng);
+    \draw[arr] (ng) -- (dec);
+    \draw[arr] (dec) -- (blk);
+
+    \draw[arr] (ng.south) -- (ldt.north);
+    \draw[arr, color=crimson] (blk.south) |- ([yshift=5pt]ldt.east);
+    \draw[arr] (ldt) -- (ece);
+    \draw[arr] (ece) -- (shp);
+    \draw[arr, color=darkgreen] (shp) -- (sdt);
+\end{tikzpicture}%
+}
+\caption{Pipeline completa di LASTS: generazione dell'intorno latente ($Z$), albero latente (\texttt{ldt}), selezione di exemplars e counter-exemplars (\texttt{explCexpl}), trasformazione binaria tramite shapelet ($\Xi$) e albero finale sulle sottosequenze (\texttt{sdt}).}
+\label{fig:dm-xai-lasts-pipeline}
+\end{figure}
+
+\FloatBarrier
+\subsection{Intorno Latente, Exemplars, Counter-Exemplars e Classes Morphing}
+\label{subsec:dm-xai-lasts-latent}
+
+Codificata la serie $x$ nel vettore latente (es. $z = \langle 0.1, 0.4, 0.2, 0.8 \rangle$), \texttt{neighgen} genera l'intorno $Z$ (es. $\langle 0.1, 0.5, 0.2, 0.7 \rangle$ e punti vicini), decodificato in $\tilde{Z}$ e classificato in $Y = b(\tilde{Z})$. L'albero latente \texttt{ldt} estrae regole $(r, \Phi)$ usate da \texttt{explCexpl} per selezionare il sottoinsieme pi\`u rappresentativo $Z^* = Z^*_= \cup Z^*_{\neq}$ e le relative serie $\tilde{Z}^*_=$ (exemplars) e $\tilde{Z}^*_{\neq}$ (counter-exemplars).
+
+Nelle applicazioni reali, ad esempio sul dataset \textbf{bell / funnel / cylinder}, gli exemplars \texttt{bell} mostrano una crescita progressiva seguita da un brusco calo finale, mentre i counter-exemplars \texttt{funnel} salgono rapidamente per poi decrescere e quelli \texttt{cylinder} mantengono un plateau alto prima di scendere. In ambito biomedico (\textbf{seizure} vs \textbf{no\_seizure}) il confronto mette in risalto le differenze nella forma delle oscillazioni. La tecnica di \textbf{Classes Morphing} dispone inoltre una griglia $5 \times 5$ di serie generate che mostra visivamente la transizione progressiva da \texttt{bell} verso forme appartenenti a classi differenti.
+
+\FloatBarrier
+\subsection{Regole Basate su Shapelet e Confronto con SHAPP e SHAPS}
+\label{subsec:dm-xai-lasts-shapelets}
+
+Dalle serie selezionate $(\tilde{Z}^*, Y^*)$ si estraggono dieci shapelet $S_0, \ldots, S_9$ con profili distinti (picchi, rampe crescenti o decrescenti, forme a U, plateau). Il trasformatore $\varsigma$ converte ogni serie in un vettore binario $\Xi$ ($1$ = shapelet contenuta, $0$ = assente): ad esempio, $\langle 1,1,1,1,0,1,0,0,1,0 \rangle$ indica la presenza di $S_0, S_1, S_2, S_3, S_5, S_8$ e l'assenza di $S_4, S_6, S_7, S_9$.
+
+Su $\Xi$ viene addestrato lo \textbf{Shapelet Decision Tree (\texttt{sdt})}: la radice verifica $S_7$ (se contenuta $\Rightarrow$ \texttt{funnel}); altrimenti verifica $S_1$ (se assente controlla $S_8$: assente $\Rightarrow$ \texttt{funnel}, contenuta $\Rightarrow$ \texttt{cylinder}; se presente controlla $S_2$: assente $\Rightarrow$ \texttt{funnel}, contenuta $\Rightarrow$ \texttt{bell}). Per la serie $\langle 1,1,1,1,0,1,0,0,1,0 \rangle$ si ottiene cos\`i:
+\begin{itemize}
+    \item \textbf{Regola fattuale} $r_s$: \texttt{IF} $S_7$ \texttt{NOT} \texttt{contained} \texttt{AND} $S_1$ \texttt{contained} \texttt{AND} $S_2$ \texttt{contained} \texttt{THEN} \texttt{bell}.
+    \item \textbf{Regola controfattuale} $\Phi_s$: \texttt{IF} $S_2$ \texttt{NOT} \texttt{contained} \texttt{AND} $S_7$ \texttt{NOT} \texttt{contained} \texttt{AND} $S_1$ \texttt{contained} \texttt{THEN} \texttt{funnel}, dove la sola assenza di $S_2$ ribalta la classe da \texttt{bell} a \texttt{funnel}.
+\end{itemize}
+
+Nel confronto qualitativo con approcci basati su attribuzione come \textbf{SHAPP} (che sovrappone alla serie bande verticali molto strette) e \textbf{SHAPS} (che colora segmenti temporali pi\`u ampi con diversa intensit\`a), emerge la complementarit\`a delle rappresentazioni: SHAPP e SHAPS evidenziano l'importanza locale lungo l'asse del tempo, mentre LASTS fornisce un pacchetto integrato di esempi, contro-esempi e regole verificabili sulle forme.
+
+% =========================================================================
+% SEZIONE 9: CONCLUSIONI E QUESTIONI APERTE
+% =========================================================================
+\FloatBarrier
+\section{Considerazioni Conclusive e Questioni di Ricerca Aperte}
+\label{sec:dm-xai-open-questions}
+
+L'Explainable AI ha natura profondamente \textbf{multidisciplinare}, intrecciando ricerca sull'IA, \textit{Human-Computer Interaction (HCI)} e scienze sociali, e affianca due strategie complementari: il \textit{transparent design} e la \textit{post-hoc explanation}. Un ruolo rilevante spetta inoltre alla \textit{background knowledge} dell'utente e alla prospettiva di combinare ragionamento simbolico e \textit{representation learning} su grafi per migliorare la scalabilit\`a. Aprire la scatola nera permette di tutelare gli individui da decisioni automatizzate indesiderate, rivelare vulnerabilit\`a, supportare il diritto alla spiegazione, innalzare la qualit\`a industriale dei prodotti basati sull'IA e preservare l'autonomia umana.
+
+Restano tuttavia aperte sei principali questioni di ricerca:
+\begin{enumerate}
+    \item \textbf{Definizione di spiegazione}: manca ancora un consenso trasversale su ci\`o che costituisce realmente una spiegazione valida nei diversi contesti.
+    \item \textbf{Formalizzazione delle spiegazioni}: non esiste un formalismo unificato capace di racchiudere alberi, regole, importanza delle feature, saliency map ed exemplars/counter-exemplars.
+    \item \textbf{Quantificazione della comprensibilit\`a}: al di l\`a della semplice complessit\`a strutturale del modello, misurare in modo rigoroso quanto una spiegazione sia effettivamente comprensibile per un dato utente resta un problema aperto.
+    \item \textbf{Combinazione di spiegazioni locali}: non \`e ancora chiarito come ricomporre coerentemente spiegazioni locali in un unico modello globalmente interpretabile.
+    \item \textbf{Presenza di feature latenti}: spiegare black box che ragionano su rappresentazioni latenti non direttamente interpretabili dall'uomo resta una sfida aperta.
+    \item \textbf{Costo delle interrogazioni alla black box}: quando ogni query di auditing comporta un costo economico o computazionale, la strategia di costruzione delle spiegazioni deve tenere conto di tale vincolo.
+\end{enumerate}
